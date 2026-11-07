@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kamal-panel — Kamal 部署的只读控制面板</title>
-  <meta name="description" content="一张「应用 × 主机」总览表，几秒钟回答有没有哪个 Kamal 应用出问题。自托管、基本只读、通过 SSH 读取。">
+  <title>kamal-panel — Kamal 2 的轻量运维平台</title>
+  <meta name="description" content="为 Kamal 2 应用提供状态总览、日志、发布 CI 已构建的版本、日常操作、告警与资源监控。自托管、单容器，通过 SSH 调用 Kamal 自己的命令。">
   <meta property="og:title" content="kamal-panel">
-  <meta property="og:description" content="一张表，告诉你哪个 Kamal 应用出了问题。">
-  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-light.png">
+  <meta property="og:description" content="Kamal 2 的轻量运维平台：看状态、查日志、发版本、做操作、收告警、看资源。">
+  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-zh-light.png">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="en" href="../">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -28,8 +28,8 @@
   <main>
     <section id="hero" class="hero">
       <div class="wrap">
-        <h1>一张表，告诉你哪个 Kamal 应用出了问题。</h1>
-        <p class="lead">kamal-panel 通过 SSH 读取 Kamal 本来就会留在服务器上的状态——<code>docker ps</code>、<code>kamal-proxy list</code>——渲染成一张「应用 × 主机」总览表。部署仍然照旧由 CI 执行 <code>kamal deploy</code>。</p>
+        <h1>Kamal 2 的轻量运维平台。</h1>
+        <p class="lead">几秒钟看出哪个应用出了问题，跨主机查日志，发布 CI 已经构建好的版本，重启或回滚，出问题时收到告警。kamal-panel 通过 SSH 调用你现在就在用的 <code>kamal</code> 命令——它不取代 Kamal，也从不构建镜像。</p>
         <p class="note">面板和你的应用一样用 Kamal 部署。密钥和第一个 admin 账号怎么准备，见安装说明。</p>
         <div class="command">
           <pre id="install-command">git clone https://github.com/wenlingang/kamal-panel.git && cd kamal-panel
@@ -49,8 +49,8 @@ bin/kamal setup</pre>
       <div class="wrap">
         <figure class="shot">
           <picture>
-            <source srcset="../assets/screenshots/overview-dark.png" media="(prefers-color-scheme: dark)">
-            <img src="../assets/screenshots/overview-light.png" width="1440" height="680" alt="总览表：五个应用分布在各自的主机上，其中一个版本漂移、一个不健康、一个不可达，另外两个正常。">
+            <source srcset="../assets/screenshots/overview-zh-dark.png" media="(prefers-color-scheme: dark)">
+            <img src="../assets/screenshots/overview-zh-light.png" width="1440" height="900" alt="总览页：顶部状态摘要条（6 个应用——1 个版本不一致、1 个容器异常、2 个失联或数据过期、1 个正常、1 个尚未采集，3 条告警触发中），下面每个应用一张卡片，显示运行版本、机器数、CPU 与内存、最近 40 轮采集的状态心跳条和快捷操作。">
           </picture>
         </figure>
       </div>
@@ -63,17 +63,18 @@ bin/kamal setup</pre>
           <div>
             <h3>它是</h3>
             <ul>
-              <li>一个基本只读的视图，覆盖每台主机上的每个 Kamal 应用。</li>
-              <li>出问题时回滚、重启、停止、启动、解锁的地方。</li>
-              <li>自托管：单容器、SQLite，不需要 Redis，也不需要 Postgres。</li>
+              <li>一个地方看清每个 Kamal 2 应用在每台主机上的状态，日志、监控和告警就在旁边。</li>
+              <li>发布 CI 已推送的版本（<code>kamal deploy --skip-push --version</code>），以及重启、停止、启动、回滚、进入维护模式的地方。</li>
+              <li>自托管：一个容器，SQLite，不需要 Redis，不需要 Postgres。</li>
             </ul>
           </div>
           <div>
             <h3>它不是</h3>
             <ul>
-              <li>Kamal 的替代品——它调用的就是你在用的那个 <code>kamal</code> CLI。</li>
-              <li>部署流水线——部署仍然留在 CI 里。</li>
-              <li>指标或日志汇聚平台。</li>
+              <li>Kamal 的替代品——每个操作都调用真正的 <code>kamal</code> CLI。</li>
+              <li>构建系统或 CI——镜像仍由你的流水线构建和推送，也不会自动发布。</li>
+              <li>远程 shell——没有 <code>exec</code>，没有自由输入的命令，只有一组固定的操作。</li>
+              <li>日志或监控存储——日志直接从 <code>docker logs</code> 实时读取，采集的数据保留 7 天。</li>
             </ul>
           </div>
         </div>
@@ -82,40 +83,76 @@ bin/kamal setup</pre>
 
     <section id="features">
       <div class="wrap">
-        <h2>为出故障的那一刻而做</h2>
+        <h2>为出问题的那一刻而做</h2>
         <div class="showcase">
           <div class="showcase-row">
             <div>
-              <h3>比用户先发现版本漂移</h3>
-              <p>只要有一台主机还停在旧版本，整个应用就变成琥珀色。不健康的容器、连不上的机器各有各的颜色。</p>
+              <h3>看清哪里坏了、从什么时候开始</h3>
+              <p>版本漂移、容器异常、主机失联各有自己的颜色。每个应用下方的心跳条显示最近 40 轮采集结果，一眼分清偶发抖动和持续故障。</p>
             </div>
             <figure class="shot">
               <picture>
-                <source srcset="../assets/screenshots/detail-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/detail-light.png" alt="某个应用的主机状态表：两台主机跑着不同版本。">
+                <source srcset="../assets/screenshots/detail-zh-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/screenshots/detail-zh-light.png" width="1440" height="900" loading="lazy" alt="demo-shop 应用页：运行版本、destination 和机器数，最近 40 轮中有 2 轮异常的心跳条，发布、重启、日志、操作按钮，以及两台主机上 web 与 worker 的状态表。">
               </picture>
             </figure>
           </div>
           <div class="showcase-row">
             <div>
-              <h3>知道谁部署了什么</h3>
-              <p>pre-deploy 和 post-deploy 两个 hook 会上报执行人、命令，以及失败的部署。没接 hook，面板也会在看到版本变化时记下一次部署。</p>
+              <h3>发布 CI 构建好的版本</h3>
+              <p>连接 GitHub 或 GitLab（含自建），选一个 commit 或 tag。面板显示作者、CI 状态、镜像是否已在 registry 中，列出线上版本与目标版本之间的提交，然后执行 <code>kamal deploy --skip-push</code>。面板发布、hook 上报和推断出的部署记在同一份历史里。</p>
             </div>
             <figure class="shot">
               <picture>
-                <source srcset="../assets/screenshots/deploys-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/deploys-light.png" alt="部署历史表，包含 hook 上报与面板推断两种记录。">
+                <source srcset="../assets/screenshots/deploys-zh-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/screenshots/deploys-zh-light.png" width="1440" height="900" loading="lazy" alt="发布页：所有应用最近的部署与回滚，每行有版本、来源（面板发布、hook 上报或面板推断）、执行人和结果。">
+              </picture>
+            </figure>
+          </div>
+          <div class="showcase-row">
+            <div>
+              <h3>所有主机的日志，合成一条时间线</h3>
+              <p>选应用、来源（全部角色、单个角色、accessory 或 kamal-proxy）、主机、时间范围和关键字。面板在各主机上同时执行 <code>docker logs</code> 并合并结果。实时跟随会持续追加新行；旧版本已停止的容器在被 prune 之前也能查看。</p>
+            </div>
+            <figure class="shot">
+              <picture>
+                <source srcset="../assets/screenshots/logs-zh-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/screenshots/logs-zh-light.png" width="1440" height="900" loading="lazy" alt="日志页：查询表单（应用、来源、主机、版本、时间范围、每台行数、关键字），下面是 web 与 worker 合并后的日志时间线，警告和错误行被高亮。">
+              </picture>
+            </figure>
+          </div>
+          <div class="showcase-row">
+            <div>
+              <h3>会自己恢复的告警</h3>
+              <p>规则可以盯容器异常、主机失联、版本漂移、发布或操作失败、日志关键字，以及容器和主机的 CPU、内存、磁盘。条件持续够久才触发，通知到 Webhook、飞书、Slack 或邮件；条件消失后发送恢复通知。</p>
+            </div>
+            <figure class="shot">
+              <picture>
+                <source srcset="../assets/screenshots/alerts-zh-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/screenshots/alerts-zh-light.png" width="1440" height="900" loading="lazy" alt="告警页：三条触发中的告警（应用不健康、发布失败、容器内存过高），下面是已恢复和触发中告警的历史，带消息与持续时间。">
+              </picture>
+            </figure>
+          </div>
+          <div class="showcase-row">
+            <div>
+              <h3>按容器、按主机看 CPU 和内存</h3>
+              <p>面板每分钟记录一次应用容器的 <code>docker stats</code>，以及每台主机的负载、CPU、内存和磁盘。监控标签页可以看最近 1 小时到 7 天的曲线；总览卡片显示当前的 CPU 和内存。</p>
+            </div>
+            <figure class="shot">
+              <picture>
+                <source srcset="../assets/screenshots/metrics-zh-dark.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/screenshots/metrics-zh-light.png" width="1440" height="900" loading="lazy" alt="demo-shop 的监控标签页（6 小时）：容器 CPU 与内存曲线（含内存上限），以及每台主机的 CPU、内存、磁盘使用率和负载曲线。">
               </picture>
             </figure>
           </div>
         </div>
         <ul class="grid">
-          <li class="card"><h3>漂移与健康</h3><p>版本漂移、不健康的容器、不可达的主机，一眼看清。</p></li>
-          <li class="card"><h3>部署历史</h3><p>来自你的 hook，或由面板在版本变化时推断。</p></li>
-          <li class="card"><h3>就地处理</h3><p>通过 <code>kamal</code> CLI 回滚、重启、停止、启动、强制解锁，每次操作都有审计记录。</p></li>
-          <li class="card"><h3>三种角色</h3><p>admin、developer 和 ops。developer 只能操作自己所属的应用。</p></li>
-          <li class="card"><h3>凭据只写</h3><p>SSH 私钥与 registry 密码加密存储，保存后不再显示。</p></li>
-          <li class="card"><h3>中文与 English</h3><p>整个界面连同邮件，都有简体中文和英文两种语言。</p></li>
+          <li class="card"><h3>操作就在手边</h3><p>重启（全部主机或单台）、停止、启动、维护模式与恢复上线、回滚、accessory 重启与重建、proxy 重启、prune、强制解锁。做不了的操作，按钮会说明原因。</p></li>
+          <li class="card"><h3>从结构上保证安全</h3><p>固定的操作集合，通过 <code>kamal</code> CLI 执行；遵守 Kamal 的部署锁；影响较大的操作要手输应用名确认；每个操作在执行前就写入审计。</p></li>
+          <li class="card"><h3>三种角色</h3><p>admin、developer 和 ops。developer 只能在自己所属的应用上发布和操作；ops 能看全部内容、能查日志。</p></li>
+          <li class="card"><h3>只写不读的凭据</h3><p>SSH 私钥、registry 密码、Git token 和 webhook 地址加密存储，保存后不再显示。</p></li>
+          <li class="card"><h3>保留七天</h3><p>状态快照、监控数据和已恢复的告警 7 天后清理。审计日志和部署历史永久保留。</p></li>
+          <li class="card"><h3>English 与中文</h3><p>整个界面支持英文和简体中文，每个人在账户菜单里选自己的语言。</p></li>
         </ul>
       </div>
     </section>
@@ -124,9 +161,10 @@ bin/kamal setup</pre>
       <div class="wrap">
         <h2>把它当作一把 SSH 私钥</h2>
         <ol>
-          <li><strong>面板的安全级别，等于它所管理的每一台服务器的安全级别。</strong>任何能访问面板并读到它数据库的人，都可以间接操作你的基础设施。</li>
-          <li><strong>添加应用等于执行代码。</strong>解析 <code>deploy.yml</code> 会求值 ERB，和 Kamal 自己一样。只让可信的 admin 添加应用。</li>
-          <li><strong>私钥只写。</strong>用 Active Record encryption 加密存储，界面只显示指纹，永远不显示私钥本身。</li>
+          <li><strong>面板的安全级别，等于它所管理的每一台服务器的安全级别。</strong>任何能访问面板并读到它数据库的人，都可以间接操作你的基础设施——现在还包括往上面发布。</li>
+          <li><strong>添加应用就是执行代码。</strong>解析 <code>deploy.yml</code> 要求值 ERB，Kamal 本身就是这么做的。只让可信的 admin 添加应用。</li>
+          <li><strong>它会主动对外连接。</strong>Git 平台 API、镜像 registry 和通知 webhook。这些凭据只有 admin 能管理；Git 的 API 地址一改就必须重新填 token，registry 密码只会发往它登记的那台 server。</li>
+          <li><strong>密钥只写不读。</strong>用 Active Record encryption 存储；界面只显示指纹或末几位，从不显示密钥本身。</li>
         </ol>
         <a href="docs/#security">阅读完整的安全说明</a>
       </div>

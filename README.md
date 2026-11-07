@@ -7,13 +7,17 @@ The website for [kamal-panel](https://github.com/wenlingang/kamal-panel), publis
 
 - `site/` — plain static pages, English at `/` and Chinese at `/zh-CN/`. No build step.
 - `site/docs/`, `site/zh-CN/docs/` — the user documentation (security posture, deployment,
-  roles, write operations, deploy reporting, development). The panel's README only keeps a
+  roles, write operations and panel deploys, Git integration, deploy reporting, logs, alerts,
+  metrics, data retention, development). The panel's README only keeps a
   quick start; these pages are the reference.
-- `site/assets/tokens.css` — colour, type and spacing variables, copied from the `:root` and
-  dark-theme blocks of the panel's `app/assets/stylesheets/application.css`. Copy them again
+- `site/assets/tokens.css` — colour, type and spacing variables, copied from the three `:root`
+  blocks (light, dark, theme-independent) of the panel's `app/assets/stylesheets/application.css`. Copy them again
   by hand when the panel's tokens change.
-- `site/assets/screenshots/` — panel screenshots (1440 wide, 2x, light and dark), taken from
-  demo data. Update them by hand.
+- `site/assets/screenshots/` — panel screenshots (1440×900 viewport, 2x, light and dark), taken
+  from demo data: `overview`, `detail` (an app page), `metrics`, `alerts`, `deploys` and `logs`.
+  The English page uses `<name>-<light|dark>.png`, the Chinese page `<name>-zh-<light|dark>.png`
+  with the panel set to 简体中文. The demo apps have no SSH key, so the `logs` shots come from a
+  temporary app pointed at the panel's test fake host. Update them by hand.
 
 ## Local preview
 

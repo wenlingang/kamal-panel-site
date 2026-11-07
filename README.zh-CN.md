@@ -6,11 +6,14 @@
 <https://wenlingang.github.io/kamal-panel-site/>。
 
 - `site/`：纯静态页面，英文在 `/`，中文在 `/zh-CN/`，没有构建步骤。
-- `site/docs/`、`site/zh-CN/docs/`：使用文档（安全边界、部署、角色、写操作、部署上报、本地开发）。
+- `site/docs/`、`site/zh-CN/docs/`：使用文档（安全边界、部署、角色、写操作与面板发布、Git 集成、部署上报、日志、告警、资源监控、数据保留、本地开发）。
   面板仓库的 README 只留快速开始，详细说明以这里为准。
 - `site/assets/tokens.css`：颜色、字号、间距变量，抄自面板 `app/assets/stylesheets/application.css`
-  里的 `:root` 与深色主题块。面板改了 token 要手工同步。
-- `site/assets/screenshots/`：面板截图（1440 宽、2x，浅色深色各一套），用演示数据截取，需手工更新。
+  里的三个 `:root` 块（浅色、深色、与主题无关）。面板改了 token 要手工同步。
+- `site/assets/screenshots/`：面板截图（视口 1440×900、2x，浅色深色各一套），用演示数据截取：
+  `overview`、`detail`（应用页）、`metrics`、`alerts`、`deploys`、`logs`。英文页用
+  `<名称>-<light|dark>.png`，中文页用面板切到简体中文后截的 `<名称>-zh-<light|dark>.png`。
+  演示应用没有 SSH 私钥，所以 `logs` 截图来自一个临时指向面板测试用假主机的应用。需手工更新。
 
 ## 本地预览
 

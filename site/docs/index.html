@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation — kamal-panel</title>
-  <meta name="description" content="How to deploy kamal-panel, what each role may do, how write operations run, deploy reporting, and local development.">
+  <meta name="description" content="How to deploy kamal-panel, its security posture, what each role may do, actions and panel deploys, Git integration, logs, alerts, metrics, data retention and local development.">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="zh-CN" href="../zh-CN/docs/">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -29,7 +29,12 @@
           <li><a href="#deploy">Deploying the panel</a></li>
           <li><a href="#roles">Roles</a></li>
           <li><a href="#writes">How the panel performs write operations</a></li>
+          <li><a href="#git">Git integration</a></li>
           <li><a href="#deploy-reporting">Deploy reporting (optional)</a></li>
+          <li><a href="#logs">Logs</a></li>
+          <li><a href="#alerts">Alerts and notifications</a></li>
+          <li><a href="#metrics">Resource metrics</a></li>
+          <li><a href="#retention">Data retention</a></li>
           <li><a href="#not-doing">What it deliberately does not do</a></li>
           <li><a href="#scale">Scale ceiling</a></li>
           <li><a href="#development">Development</a></li>
@@ -37,17 +42,25 @@
     </nav>
     <article class="prose">
       <h1>Documentation</h1>
-<p>A read-only(-ish) control panel for <a href="https://kamal-deploy.org/">Kamal</a> deployments: an Application × Host overview that answers "is anything broken?" in a few seconds, without you having to SSH into every box and run <code>kamal app details</code> by hand.</p>
-<p>kamal-panel does <strong>not</strong> replace Kamal. It reads the state Kamal already produces (<code>docker ps</code>, <code>kamal-proxy list --json</code>) over SSH and renders it. Deploys still happen via <code>kamal deploy</code> from CI, exactly as before.</p>
+<p>A lightweight ops platform for <a href="https://kamal-deploy.org/">Kamal</a> 2 deployments: an overview that answers "is anything broken?" in a few seconds, centralized logs across hosts, deploying a version CI already built, everyday actions (restart, stop/start, maintenance, rollback…), alert rules with notifications, and per-minute resource metrics — without you having to SSH into every box.</p>
+<p>kamal-panel does <strong>not</strong> replace Kamal. It reads the state Kamal already produces (<code>docker ps</code>, <code>kamal-proxy list --json</code>, <code>docker stats</code>, <code>docker logs</code>) over SSH, and every change it makes runs the real <code>kamal</code> CLI. Images are still built and pushed by your CI.</p>
 <section><h2 id="security">Security posture</h2>
 <blockquote>
-<p><strong>The panel's security level equals the security level of every server it manages.</strong> Anyone who can reach the panel and read its database can, transitively, act on your infrastructure. Treat it with the same care as an SSH private key.</p>
+<p><strong>The panel's security level equals the security level of every server it manages.</strong> Anyone who can reach the panel and read its database can, transitively, act on your infrastructure — including deploying to it. Treat it with the same care as an SSH private key.</p>
 </blockquote>
 <ul>
-<li><strong>Every page requires a signed-in user.</strong> There are three roles — <strong>admin</strong>, <strong>developer</strong> and <strong>ops</strong> — see <a href="#roles">Roles</a>. <code>POST /apps</code> (the "add an application" endpoint), credential management and people management all require <strong>admin</strong>; action endpoints require admin, or developer membership on that application. See <a href="#first-admin">The first admin account</a> for how to create it. SSO is out of scope.</li>
-<li><strong>Adding an Application is code execution, not configuration.</strong> Parsing a pasted <code>deploy.yml</code> requires evaluating ERB and then <code>YAML.unsafe_load</code>-ing the result — that's how Kamal itself works, and there's no way around it without losing ERB support. This panel does that parsing in an isolated, resource- and time-limited subprocess rather than in the web or job process , but the practical consequence stands: <strong>anyone who can submit a <code>deploy.yml</code> to this panel can run arbitrary Ruby on the host it's deployed on.</strong> Don't let untrusted users near the "add application" form.</li>
-<li>SSH private keys are encrypted at rest (Rails 8 Active Record encryption) and are <strong>write-only</strong>: the UI never displays or downloads a stored key, only its fingerprint.</li>
+<li><strong>Every page requires a signed-in user.</strong> There are three roles — <strong>admin</strong>, <strong>developer</strong> and <strong>ops</strong> — see <a href="#roles">Roles</a>. <code>POST /apps</code> (the "add an application" endpoint), credentials, Git connections, notification channels, alert rules and people all require <strong>admin</strong>; deploys and actions require admin, or developer membership on that application. See <a href="#first-admin">The first admin account</a> for how to create it. SSO is out of scope.</li>
+<li><strong>Adding an Application is code execution, not configuration.</strong> Parsing a pasted <code>deploy.yml</code> requires evaluating ERB and then <code>YAML.unsafe_load</code>-ing the result — that's how Kamal itself works, and there's no way around it without losing ERB support. This panel does that parsing in an isolated, resource- and time-limited subprocess rather than in the web or job process, but the practical consequence stands: <strong>anyone who can submit a <code>deploy.yml</code> to this panel can run arbitrary Ruby on the host it's deployed on.</strong> Don't let untrusted users near the "add application" form.</li>
+<li>SSH private keys, registry passwords, Git tokens and notification targets are encrypted at rest (Rails 8 Active Record encryption) and are <strong>write-only</strong>: the UI never displays or downloads a stored secret — only a fingerprint, the last few characters of a token, or the scheme and host of a webhook URL — and a secret is only ever replaced as a whole.</li>
 </ul>
+<h3 id="outbound">What the panel connects to</h3>
+<p>Besides SSH to your hosts, the panel makes outbound HTTPS requests. All of them go through one client with a 5-second timeout, and all of their credentials are admin-managed:</p>
+<ul>
+<li><strong>Git providers</strong> (GitHub, GitLab, self-hosted GitLab) — commits, tags, CI status and compare views for the deploy tab, with a read-only token. The token is sent to the connection's API URL on every call, so <strong>changing that URL requires typing the token again</strong>: an existing token is never sent to a new address, even by someone who has the edit form (a hijacked admin session, say).</li>
+<li><strong>Your image registry</strong> — one Docker Registry v2 manifest request per listed version, to tell whether the image is ready. The app's registry credential is <strong>only sent to the server it was registered for</strong>: <code>deploy.yml</code> is editable by app members, so pointing <code>registry.server</code> elsewhere would otherwise hand that host the password. A mismatched or missing credential probes anonymously, and the answer is advisory — it never blocks a deploy. Credentials never go over plain HTTP.</li>
+<li><strong>Notification channels</strong> — webhook, Feishu and Slack URLs (HTTPS only) and SMTP for email. A webhook URL is itself a credential, so it is stored encrypted and shown masked. When a delivery or a "send test" fails, the panel reports <strong>only the HTTP status code</strong>, never the response body: the target is an admin-entered URL that may point inside your network, and echoing whatever answered there would turn the test button into a way to read internal pages.</li>
+</ul>
+<p>Host metrics are stored <strong>per application</strong>: a host shared by several apps is sampled once by each, so no app reads numbers that another app's SSH configuration produced.</p>
 </section>
 <section><h2 id="deploy">Deploying the panel</h2>
 <p>The panel deploys with Kamal, like anything else. <code>config/deploy.yml</code> in this repo is a working configuration with placeholders — <code>image</code>, <code>servers.web</code> and <code>proxy.host</code> are the three lines you have to change.</p>
@@ -61,51 +74,104 @@
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/kamal</span> setup     <span class="co"># first time</span></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/kamal</span> deploy    <span class="co"># thereafter</span></span></code></pre></div>
-<p>Two things about this deployment are not incidental:</p>
+<h3 id="panel-config">Optional settings</h3>
+<p>Add these to <code>env</code> in <code>config/deploy.yml</code> (secrets under <code>env.secret</code>):</p>
+<ul>
+<li><code>PANEL_URL</code> — the panel's own address, e.g. <code>https://panel.example.com</code>, usually the same as <code>proxy.host</code>. Alert notifications and emails link back to it. Unset, notifications simply carry no link; the panel doesn't guess a host.</li>
+<li><code>SMTP_ADDRESS</code>, <code>SMTP_PORT</code> (default 587), <code>SMTP_USERNAME</code>, <code>SMTP_PASSWORD</code>, <code>PANEL_MAIL_FROM</code> — needed by the email notification channel and by password-reset mail. Without <code>SMTP_ADDRESS</code>, mail isn't sent anywhere useful.</li>
+</ul>
+<p>Three things about this deployment are not incidental:</p>
 <ul>
 <li><strong>It is single-machine by design.</strong> State lives in SQLite and Solid Queue runs inside Puma. Adding a second <code>web</code> host does not give you a sturdier panel; it gives you two panels each holding half the truth and unaware of the other.</li>
-<li><strong>The storage volume holds encrypted SSH private keys.</strong> Backing it up is backing up the access credentials to every server the panel manages. Treat the backup with the care you would treat those keys — and note that losing the three <code>AR_ENCRYPTION_*</code> values makes that volume permanently undecryptable, which means re-entering every key.</li>
+<li><strong>Solid Queue must be running.</strong> Status polling, actions and deploys, metrics collection (every minute), alert evaluation (every 30 seconds), notifications and the daily pruning are all Solid Queue jobs. The shipped <code>deploy.yml</code> sets <code>SOLID_QUEUE_IN_PUMA: true</code>, which starts the supervisor inside the Puma process; if you remove it, run <code>bin/jobs</code> some other way, or the panel shows stale data and never alerts.</li>
+<li><strong>The storage volume holds encrypted SSH private keys</strong> — and registry passwords, Git tokens and webhook URLs. Backing it up is backing up the access credentials to every server the panel manages. Treat the backup with the care you would treat those keys — and note that losing the three <code>AR_ENCRYPTION_*</code> values makes that volume permanently undecryptable, which means re-entering every secret.</li>
 </ul>
 <p><code>.kamal/hooks/pre-deploy</code> and <code>post-deploy</code> in this repo are the deploy-reporting snippets from <a href="#deploy-reporting">Deploy reporting</a>, in reusable form: they read <code>PANEL_URL</code> and <code>PANEL_TOKEN</code> from the environment and exit quietly when those are unset, so a repo that hasn't been wired to a panel doesn't fire requests at nothing on every deploy.</p>
 <h3 id="first-admin">The first admin account</h3>
 <p>There is no default password, ever — a panel that ships with a known credential is worse than one with no auth, because it looks protected. The first <code>admin</code> account is instead created from environment variables at seed time:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_EMAIL</span><span class="op">=</span>you@example.com <span class="dt">\</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>a <span class="ex">strong,</span> unique password<span class="op">&gt;</span> <span class="dt">\</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>bin/rails db:seed</span></code></pre></div>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_EMAIL</span><span class="op">=</span>you@example.com <span class="dt">\</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>a <span class="ex">strong,</span> unique password<span class="op">&gt;</span> <span class="dt">\</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bin/rails db:seed</span></code></pre></div>
 <p><code>db/seeds.rb</code> is idempotent (<code>find_or_create_by!</code> on the email), so re-running <code>db:seed</code> on redeploy is safe and won't reset the password of an already-existing account. If <code>KAMAL_PANEL_ADMIN_EMAIL</code> is unset, seeding does nothing — no account, <code>admin</code> or otherwise, is ever created implicitly.</p>
-<p>Once the first admin exists, further people are managed in the panel itself, under <strong>People</strong> (<code>/users</code>, admin-only): create accounts, set roles, assign per-application membership, and deactivate. There is deliberately <strong>no delete</strong> — audit rows reference <code>users.id</code> and the audit log is undeletable, so a departing user is <em>deactivated</em>, which also destroys their live sessions immediately. There is no self-serve sign-up flow, also deliberately.</p>
+<p>Once the first admin exists, further people are managed in the panel itself, under <strong>People</strong> (<code>/users</code>, admin-only): create accounts, set roles, assign per-application membership, and deactivate. There is deliberately <strong>no delete</strong> — audit rows reference <code>users.id</code> and the audit log is undeletable, so a departing user is <em>deactivated</em>, which also destroys their live sessions immediately. There is no self-serve sign-up flow, also deliberately. Each person picks their interface language (English or 简体中文) from the account menu.</p>
 <h3 id="self-manage">Don't manage the panel with itself</h3>
 <p>Adding the panel to its own application list is a foot-gun, and the panel does not stop you — so this is the warning instead.</p>
-<p>Restarting or stopping the panel <em>from</em> the panel kills the process midway through its own command. What you are left with: an audit entry frozen at <code>pending</code>, the live output pane cut off mid-line, and possibly Kamal's deploy lock still held on the primary host, which someone then has to force-unlock by hand. The <code>pending</code> row is not corruption — it is exactly what the audit design promises ("someone initiated this operation"), and here it is the only trace of what happened.</p>
+<p>Restarting, stopping or deploying the panel <em>from</em> the panel kills the process midway through its own command. What you are left with: an audit entry frozen at <code>pending</code>, the live output pane cut off mid-line, and possibly Kamal's deploy lock still held on the primary host, which someone then has to force-unlock by hand. The <code>pending</code> row is not corruption — it is exactly what the audit design promises ("someone initiated this operation"), and here it is the only trace of what happened.</p>
 <p>If you want the panel's own deploy history in the panel, you have to register it as an application, and then those action buttons exist for it too. That is the trade-off; make it knowingly. Deploy the panel from your workstation with <code>bin/kamal deploy</code> instead.</p>
 </section>
 <section><h2 id="roles">Roles</h2>
-<p>Every signed-in user can see every application. What differs is what they may <em>do</em>.</p>
+<p>Every signed-in user can see every application, the overview, deploy history, metrics, alerts and alert rules. What differs is what they may <em>do</em>.</p>
 <ul>
-<li><strong>admin</strong> — everything: add and deactivate applications, manage SSH and registry credentials, manage people, assign credentials to an application, and run every action on any application.</li>
-<li><strong>developer</strong> — can roll back, restart, stop, start and force-unlock a stale deploy lock, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On an application they don't belong to, a developer sees the same read-only view an <code>ops</code> user does.</li>
-<li><strong>ops</strong> — read-only everywhere, with one exception: <code>ops</code> can run the non-mutating <strong>logs</strong> action on any application. No rollback, restart, stop, start or force-unlock, anywhere.</li>
+<li><strong>admin</strong> — everything: add, edit and deactivate applications; manage SSH and registry credentials, Git connections, notification channels, alert rules and people; assign credentials and members to an application; deploy, view logs and run every action on any application.</li>
+<li><strong>developer</strong> — can deploy, view logs and run every action (restart, stop, start, maintenance/live, rollback, accessory and proxy restarts, prune, force unlock) and regenerate the reporting token, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On an application they don't belong to, a developer gets a read-only view — without logs.</li>
+<li><strong>ops</strong> — read-only everywhere, plus <strong>logs</strong> on any application (the logs page, the logs tab and the non-mutating logs action). No deploys and no actions that change anything.</li>
 </ul>
-<p>The panel <strong>hides</strong> what you may not use rather than greying it out — buttons and nav entries alike — so nobody has to guess what they're allowed to do. A deactivated application accepts no actions from anyone, admin included.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr><th></th><th>admin</th><th>developer (member)</th><th>developer (not a member)</th><th>ops</th></tr>
+</thead>
+<tbody>
+<tr><td>See status, history, metrics, alerts</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
+<tr><td>View logs</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
+<tr><td>Deploy, roll back, run actions</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>Add apps, manage credentials, Git connections, channels, alert rules, people</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+</tbody>
+</table></div>
+<p>Action buttons always render: when one can't be used — you lack the permission, the app has no SSH key, or Kamal's deploy lock is held — it is disabled and says why, so nobody has to guess. The admin-only settings pages (People, Credentials, Git, Notifications) stay out of the navigation for other roles. A deactivated application accepts no deploys or actions from anyone, admin included.</p>
 <blockquote>
 <p><strong>Adding an application is equivalent to running code on the panel's own host.</strong> A pasted <code>deploy.yml</code> gets ERB-evaluated (see <a href="#security">Security posture</a>), which is why that endpoint is admin-only.</p>
 </blockquote>
-<p>Destructive actions need more than the role: the affected hosts and roles are shown before you commit, and rollback and force-unlock additionally require typing the application's name by hand. Every action is written to the audit log <strong>before</strong> it runs (<code>pending</code>), and the log cannot be deleted from the UI or through Active Record.</p>
+<p>Destructive actions need more than the role: the affected hosts and roles are shown before you commit, and the most disruptive ones additionally require typing the application's name by hand (see <a href="#writes">below</a>). Every action and deploy is written to the audit log <strong>before</strong> it runs (<code>pending</code>), and the log cannot be deleted from the UI or through Active Record.</p>
 </section>
 <section><h2 id="writes">How the panel performs write operations</h2>
-<p>The panel <strong>never assembles remote commands itself.</strong> Rollback, restart, stop, start and force-unlock all run the real <code>kamal</code> CLI in a restricted subprocess, so behaviour matches what you'd get typing <code>kamal rollback</code> yourself — including your own pre/post-deploy hooks, the <code>kamal-proxy</code> route switch, and the health checks. Re-implementing that on top of <code>Kamal::Commands::App</code> would mean maintaining a second implementation that has to agree with Kamal forever.</p>
-<p>Two consequences worth knowing:</p>
+<p>The panel <strong>never assembles remote commands itself.</strong> Every action runs the real <code>kamal</code> CLI in a restricted subprocess, so behaviour matches what you'd get typing the command yourself — including your own hooks, the <code>kamal-proxy</code> route switch, and the health checks. Re-implementing that on top of <code>Kamal::Commands::App</code> would mean maintaining a second implementation that has to agree with Kamal forever.</p>
+<p>The action set is <strong>closed and defined in code</strong> (<code>app/services/actions/</code>):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr><th>Action</th><th>Runs</th><th>Confirmation</th></tr>
+</thead>
+<tbody>
+<tr><td>Deploy</td><td><code>kamal deploy --skip-push --version &lt;v&gt;</code></td><td>the confirm page (see <a href="#panel-deploy">Deploying from the panel</a>)</td></tr>
+<tr><td>Restart (all hosts, or one)</td><td><code>kamal app boot --version &lt;running&gt; [--hosts &lt;host&gt;]</code></td><td>dialog</td></tr>
+<tr><td>Start</td><td><code>kamal app start</code></td><td>dialog</td></tr>
+<tr><td>Stop</td><td><code>kamal app stop</code></td><td>typed name</td></tr>
+<tr><td>Maintenance</td><td><code>kamal app maintenance</code> — kamal-proxy answers 503 until live; containers keep running</td><td>typed name</td></tr>
+<tr><td>Live</td><td><code>kamal app live</code></td><td>dialog</td></tr>
+<tr><td>Rollback</td><td><code>kamal rollback &lt;v&gt;</code></td><td>typed name</td></tr>
+<tr><td>Accessory restart</td><td><code>kamal accessory restart &lt;name&gt;</code> — stop and start the same container</td><td>dialog</td></tr>
+<tr><td>Accessory reboot</td><td><code>kamal accessory reboot &lt;name&gt;</code> — remove and boot a new container</td><td>typed name</td></tr>
+<tr><td>Proxy restart</td><td><code>kamal proxy restart</code> — kamal-proxy is shared by every app on the host</td><td>typed name</td></tr>
+<tr><td>Prune</td><td><code>kamal prune all</code> — old stopped containers and unused images; pruned versions can no longer be rolled back to</td><td>dialog</td></tr>
+<tr><td>Force unlock</td><td><code>kamal lock release</code></td><td>typed name</td></tr>
+</tbody>
+</table></div>
+<p>Targets — a host for restart, an accessory for the accessory actions — must be ones the app's own <code>deploy.yml</code> declares, and versions must match Docker's tag grammar; both are checked on the server before anything is audited or run. There is no free-text command input anywhere, and adding one would undo every other security decision here.</p>
+<p>Some consequences worth knowing:</p>
 <ul>
-<li>The private key is injected through a <strong>fresh <code>ssh-agent</code> per invocation</strong> (<code>ssh-add -</code> reading from stdin); it is never written to disk, not even to a 0600 temp file.</li>
-<li>The action set is <strong>closed and defined in code</strong> (<code>app/services/actions/</code>). There is no free-text command input, and adding one would undo every other security decision here.</li>
+<li>The private key is injected through a <strong>fresh <code>ssh-agent</code> per invocation</strong> (<code>ssh-add -</code> reading from stdin); it is never written to disk, not even to a 0600 temp file. The app's registry credential is passed to Kamal the same way, as the environment variable its <code>deploy.yml</code> names.</li>
+<li><strong>Kamal's deploy lock is respected.</strong> Right before running, the job reads the lock on the primary host. If a deploy is in progress the action is not run and the audit row says who holds the lock; if the lock can't be read, the action fails with that reason rather than running blind. Force unlock is the one action that doesn't wait for the lock.</li>
+<li>The output streams live into a terminal-style page; the audit row records the command, the outcome, the duration and a digest of the output.</li>
 </ul>
 <p>Because the panel doesn't trust a command's exit status as the final word, finishing an action triggers a short burst of polling: the answer to "did it work?" comes from fresh <code>docker ps</code> observations, not from the CLI's return code.</p>
 <p>Rollback only offers versions it can prove are rollback-able: <code>kamal rollback</code> refuses unless that version's container still exists on every host, and the panel already holds a full <code>docker ps --all</code> per host — so unavailable versions are listed greyed out, naming the host where the container was already pruned, instead of failing after you click.</p>
+<h3 id="panel-deploy">Deploying from the panel</h3>
+<p>The panel deploys versions your CI has <strong>already built and pushed</strong>. <code>--skip-push</code> makes Kamal pull the image on the hosts instead of building it: the panel has no source checkout and never builds.</p>
+<ol>
+<li>The app's <strong>Deploy</strong> tab lists the 15 newest commits on the branch (or tags, for tag-versioned apps) when a <a href="#git">Git connection</a> is set, each with its author, CI status, whether the image is in the registry, and which one is live. Without a connection — or when the Git provider is down — you type the version instead.</li>
+<li>A version whose CI failed or whose image is definitely missing can't be picked. Unknown CI or image status only warns: the panel may simply lack the credentials to ask.</li>
+<li>The confirm page shows the commits between the running version and the target, with a compare link, plus the roles and hosts affected. That page is the confirmation — no typed name, because you have just picked the version and seen what changes.</li>
+<li>The deploy runs like any other action (lock check, audit, live output), and is recorded in the deploy history as a panel deploy — failures included. The <strong>Deploys</strong> page lists recent deploys across all apps and is the entry point for a new one.</li>
+</ol>
+</section>
+<section><h2 id="git">Git integration</h2>
+<p>A Git connection is an admin-managed, read-only API token for one GitHub or GitLab instance (self-hosted GitLab included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. A "check" button calls the provider with the token and tells you whose it is.</p>
+<p>On an application, an admin picks the connection, the repository (<code>owner/repo</code> on GitHub, the full project path on GitLab), an optional branch, and the <strong>image version format</strong> CI tags images with — the full commit sha (Kamal's default), the short sha, or a Git tag. The panel passes that value to Kamal as <code>--version</code>.</p>
+<p>With a connection the panel shows commits, authors, CI status, image readiness and the changes between the live and target versions, and links versions in the deploy history to their commits. All of it is optional and degrades quietly: a provider outage turns the version list into "type a version"; it doesn't break the tab. Responses are cached briefly, so a page reload doesn't spend the token's quota twice. See <a href="#outbound">What the panel connects to</a> for how the token is protected.</p>
 </section>
 <section><h2 id="deploy-reporting">Deploy reporting (optional)</h2>
-<p>SSH polling answers "what is running right now". It cannot answer "who deployed this, when, and did the previous attempt fail?" — a failed deploy leaves the running version unchanged, so polling sees nothing at all.</p>
-<p>Kamal already runs your <code>.kamal/hooks/*</code> during a deploy and hands them <code>KAMAL_SERVICE</code>, <code>KAMAL_VERSION</code>, <code>KAMAL_PERFORMER</code>, <code>KAMAL_DESTINATION</code>, <code>KAMAL_RECORDED_AT</code> and <code>KAMAL_COMMAND</code>. The panel gives you two <code>curl</code> snippets — one for <code>pre-deploy</code>, one for <code>post-deploy</code> — generated per application from its detail page, and stores what they report as deploy history.</p>
-<p><strong>This is optional.</strong> Without it everything else works; you just don't get deploy history, and the panel can't tell you "this version was reported deployed but never showed up on any machine".</p>
+<p>Deploys started from the panel are recorded automatically. Deploys that still run from CI or a workstation are not — SSH polling answers "what is running right now", but it cannot answer "who deployed this, when, and did the previous attempt fail?" A failed deploy leaves the running version unchanged, so polling sees nothing at all.</p>
+<p>Kamal already runs your <code>.kamal/hooks/*</code> during a deploy and hands them <code>KAMAL_SERVICE</code>, <code>KAMAL_VERSION</code>, <code>KAMAL_PERFORMER</code>, <code>KAMAL_DESTINATION</code>, <code>KAMAL_RECORDED_AT</code> and <code>KAMAL_COMMAND</code>. The panel gives you two <code>curl</code> snippets — one for <code>pre-deploy</code>, one for <code>post-deploy</code> — generated per application from its detail page, and stores what they report as deploy history, next to the panel's own deploys.</p>
+<p><strong>This is optional.</strong> Without it everything else works; you just don't get history for deploys that happen outside the panel, and the panel can't tell you "this version was reported deployed but never showed up on any machine".</p>
 <p>Two properties of the generated snippets are non-negotiable, and you should check they survive any edit you make:</p>
 <ul>
 <li><code>--max-time 5</code> and a trailing <code>|| true</code>. <strong>The panel going down or getting slow must never fail or stall your deploy.</strong></li>
@@ -113,7 +179,37 @@
 </ul>
 <p>The reporting token is per application and is shown <strong>once</strong>, at generation time; the panel stores only its SHA256 digest and cannot show it to you again. Regenerating invalidates the previous one immediately.</p>
 <p>When a report says a version deployed successfully but no machine is observed running it within 90 seconds, the panel says so on the application page rather than picking one of the two sources to trust. The warning clears itself once the version is observed, and the history row keeps the delay — so "every deploy takes four minutes to actually show up" stays visible as a pattern.</p>
-<p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks.</p>
+<p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks or from deploying through the panel.</p>
+</section>
+<section><h2 id="logs">Logs</h2>
+<p>The <strong>Logs</strong> page (and each app's logs tab) queries container logs live; the panel doesn't collect or store them. Pick:</p>
+<ul>
+<li>an application, and a <strong>source</strong>: all of its app roles, one role, an accessory, or kamal-proxy;</li>
+<li>all of that source's hosts, or one;</li>
+<li>a <strong>time range</strong> — 5 minutes, 15 minutes, 1 hour, 6 hours or 24 hours;</li>
+<li>a <strong>line limit</strong> per container (200, 500 or 1000), and an optional fixed-string <strong>keyword</strong>, case-insensitive unless you ask otherwise;</li>
+<li>optionally a <strong>version</strong>: Kamal keeps the containers of previous deploys stopped (for rollback) until a prune, and their logs stay readable with them.</li>
+</ul>
+<p>The panel runs <code>docker logs</code> on every host at once (15 seconds per host at most) and merges the lines into one timeline, tagged by host and source, with errors and warnings marked. <strong>Follow</strong> keeps asking for new lines every 3 seconds. The URL carries the query, so you can share it.</p>
+<p>Every input is checked against a whitelist; container names come from the app's config and the latest observations, never from the request; the keyword reaches the shell only escaped, after <code>-e</code> and before <code>--</code>. One query returns at most 5,000 lines or 2 MB. Queries are read-only and not audited, but they are rate-limited to one per user every 2 seconds. Who may read logs: see <a href="#roles">Roles</a>.</p>
+</section>
+<section><h2 id="alerts">Alerts and notifications</h2>
+<p>An <strong>alert rule</strong> watches one application or, with none selected, every active one. Conditions:</p>
+<ul>
+<li><strong>State</strong> — unhealthy container, unreachable host, version drift; container CPU, container memory, host memory or host disk at or above a percentage (default 90%). These hold or don't on each evaluation round (every 30 seconds), go <strong>pending → firing</strong> once they have held for the rule's duration (0–120 minutes), and <strong>resolve</strong> when they stop holding. A host that can't be read gives no verdict rather than a false recovery.</li>
+<li><strong>Event</strong> — a failed deploy or a failed action. Each fires once, immediately.</li>
+<li><strong>Log keyword</strong> — a keyword appearing at least N times in the last 1–60 minutes of a source's logs, scanned once per window, then treated like a state condition.</li>
+</ul>
+<p>A firing alert notifies every channel attached to the rule, reminds at most once an hour while it keeps firing, and sends a recovery when it resolves. Everyone signed in can see alerts and rules; only admin edits them.</p>
+<p><strong>Notification channels</strong> (Settings → Notifications, admin-only) are a generic <strong>webhook</strong> (JSON POST, optionally signed with <code>X-Kamal-Panel-Signature: sha256=&lt;HMAC&gt;</code>), a <strong>Feishu / Lark</strong> custom bot (with its optional signature secret), a <strong>Slack</strong> incoming webhook, or <strong>email</strong> (needs the <a href="#panel-config">SMTP settings</a>). URLs must be HTTPS. Each channel has a "send test" button; failures report only the status code (see <a href="#outbound">What the panel connects to</a>). Set <code>PANEL_URL</code> so messages link back to the app.</p>
+</section>
+<section><h2 id="metrics">Resource metrics</h2>
+<p>Once a minute, for every application with an SSH key, the panel runs one command per host that prints <code>docker stats --no-stream</code> and the host's <code>/proc/loadavg</code>, <code>nproc</code>, <code>/proc/meminfo</code>, <code>/proc/stat</code> and <code>df</code> of <code>/</code>. It keeps the app's own containers (by Kamal's naming: roles, accessories, plus the host's kamal-proxy) and the host figures, stored per app.</p>
+<p>An app's <strong>Metrics</strong> tab charts container CPU and memory (with memory limits, where set) and each host's CPU, memory, disk and load over the last hour, 6 hours, 24 hours or 7 days, plus a table of the latest sample. Overview cards show the current CPU and memory. Container CPU is docker's own figure, where 100% is one full core. kamal-proxy is shared by every app on a host, so it is shown but left out of an app's totals and alerts. A host that can't be reached records nothing — a gap in the chart says "no data" more honestly than a zero.</p>
+</section>
+<section><h2 id="retention">Data retention</h2>
+<p>Once a day the panel prunes what it collects: status snapshots (keeping the latest, and the latest reachable one, per host), container and host metrics, and resolved alerts are kept for <strong>7 days</strong> — as far back as any chart or history view looks. Pending and firing alerts are live state and are never pruned.</p>
+<p>Not pruned, on purpose: the <strong>audit log</strong> (undeletable by design) and the <strong>deploy history</strong>, a small, permanent record of what was released when that rollbacks and post-mortems rely on. Logs aren't stored at all; they are read from <code>docker logs</code> on demand.</p>
 </section>
 <section><h2 id="not-doing">What it deliberately does not do</h2>
 <div class="table-wrap"><table>
@@ -125,16 +221,24 @@
 </thead>
 <tbody>
 <tr>
-<td>Building or publishing new versions</td>
-<td>The panel never touches your source code. New builds come from CI running <code>kamal deploy</code>.</td>
+<td>Building or pushing images</td>
+<td>The panel never touches your source code. It deploys versions CI has already built and pushed, with <code>kamal deploy --skip-push</code>.</td>
 </tr>
 <tr>
-<td>Git integration</td>
-<td><code>deploy.yml</code> is pasted in by hand. The panel holds no git credentials, ever.</td>
+<td>Deploying on its own</td>
+<td>Every deploy is started by a person. No deploy on push, no promotion pipeline, no schedule.</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / arbitrary remote shell</td>
 <td>This is the one feature that would turn the panel into a web-based remote shell and invalidate every other security decision in this project. It is a deliberate omission, not a TODO.</td>
+</tr>
+<tr>
+<td>Storing logs or long-term metrics</td>
+<td>Logs are read live from <code>docker logs</code>, so they last as long as the containers do. Metrics and other collected data keep 7 days. For long-term retention, ship logs and metrics to a system built for it.</td>
+</tr>
+<tr>
+<td>Writing to Git</td>
+<td>Git tokens are read-only and <code>deploy.yml</code> is pasted in by hand; the panel never commits, tags or opens merge requests.</td>
 </tr>
 <tr>
 <td>Kamal 1.x support</td>
@@ -152,28 +256,35 @@
 </table></div>
 </section>
 <section><h2 id="scale">Scale ceiling</h2>
-<p>This design targets <strong>up to ~50 hosts</strong>. Every poll fans out one SSH connection per configured host per managed app; past roughly 50 hosts that fan-out becomes the bottleneck, and the right fix at that point is a different architecture (e.g. an agent), not a bigger box. If you're operating a fleet near or beyond that size, this tool is not (yet) for you.</p>
+<p>This design targets <strong>up to ~50 hosts</strong>. Everything goes over SSH from one machine, fanned out per app per host:</p>
+<ul>
+<li><strong>Status polling</strong> — one <code>docker ps</code> round per configured host per app, every 60 seconds when nobody is looking, every 10 seconds while someone has the app open, and every 2 seconds for a short burst after an action.</li>
+<li><strong>Metrics</strong> — one more SSH command per host per app every minute, whether or not anyone is looking, and <code>docker stats --no-stream</code> takes a second or two on each host. A host shared by several apps is visited once by each. A round that is still running when the next minute starts is dropped, not queued.</li>
+<li><strong>Log queries and log-keyword rules</strong> — one SSH session per host per query or scan.</li>
+</ul>
+<p>Past roughly 50 hosts that fan-out — now at least two SSH round-trips per host per app per minute — becomes the bottleneck, and the right fix at that point is a different architecture (e.g. an agent), not a bigger box. If you're operating a fleet near or beyond that size, this tool is not (yet) for you.</p>
 </section>
 <section><h2 id="development">Development</h2>
 <h3>1. Ruby &amp; dependencies</h3>
 <p>Ruby version: see <code>.ruby-version</code>. Then:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/setup</span></span></code></pre></div>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/setup</span></span></code></pre></div>
 <h3>2. Active Record encryption credentials (required)</h3>
-<p>SSH private keys are stored via Rails 8's <code>active_record_encryption</code>, whose keys are read <strong>only from environment variables / Rails credentials</strong>, never hardcoded. Without this step you cannot save an SSH private key, which means you cannot complete onboarding an application in the UI at all:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> db:encryption:init</span></code></pre></div>
+<p>SSH private keys and the other secrets are stored via Rails 8's <code>active_record_encryption</code>, whose keys are read <strong>only from environment variables / Rails credentials</strong>, never hardcoded. Without this step you cannot save an SSH private key, which means you cannot complete onboarding an application in the UI at all:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> db:encryption:init</span></code></pre></div>
 <p>Follow the command's output to add the generated keys to your development credentials (<code>bin/rails credentials:edit --environment development</code>) or to the corresponding <code>AR_ENCRYPTION_*</code> environment variables (see <code>config/application.rb</code>).</p>
 <h3>3. Database</h3>
-<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> db:prepare</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> db:prepare</span></code></pre></div>
 <h3>4. Demo data (optional, but recommended on a first look)</h3>
-<p>A freshly installed panel is a blank page, and the whole point of this thing is what it looks like <em>when something is wrong</em>. One command fills the development database with five applications covering every state — healthy, version drift, an unhealthy container, an unreachable host, and one never polled — plus both kinds of reconciliation alert, deploy history from both sources, and audit entries that succeeded, failed and are still running:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> demo:seed</span></code></pre></div>
-<p>It refuses to run outside development, and refuses to run twice (audit logs are undeletable by design, so there is no "clear and re-seed" — use <code>bin/rails db:reset</code>).</p>
+<p>A freshly installed panel is a blank page, and the whole point of this thing is what it looks like <em>when something is wrong</em>. One command fills the development database with seven applications covering every state — healthy, version drift, an unhealthy container, an unreachable host, stale data, one never polled and one deactivated — plus status history, metrics, firing and resolved alerts, deploy history from every source, and audit entries that succeeded, failed and are still running:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> demo:seed</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> demo:refresh   <span class="co"># later: bring the demo back to "now" before a look</span></span></code></pre></div>
+<p><code>demo:seed</code> refuses to run outside development, and refuses to run twice (audit logs are undeletable by design, so there is no "clear and re-seed" — use <code>bin/rails db:reset</code>). The demo apps have no SSH key, so their actions are disabled and their logs can't be read.</p>
 <h3 id="tests">Running the test suite</h3>
 <p>The test suite exercises real SSH against two containerized "fake hosts" that stand in for machines running Kamal-deployed containers plus <code>kamal-proxy</code>. You need Docker running locally.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> docker-compose.test.yml up <span class="at">-d</span> <span class="at">--build</span></span></code></pre></div>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> docker-compose.test.yml up <span class="at">-d</span> <span class="at">--build</span></span></code></pre></div>
 <p>Wait for both nodes to come up (the compose file exposes node-1 on <code>localhost:2201</code> and node-2 on <code>localhost:2202</code>); see <a href="https://github.com/wenlingang/kamal-panel/blob/main/test/fake_host/README.md"><code>test/fake_host/README.md</code></a> for details on the fixture itself, including why the checked-in test SSH key needs <code>chmod 600</code> after a fresh clone before the system <code>ssh</code> client will accept it.</p>
 <p>Then run the whole suite:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> test:all</span></code></pre></div>
+<div class="sourceCode" id="cb8"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">bin/rails</span> test:all</span></code></pre></div>
 <p><strong>Run this in the foreground, as a single process.</strong> Two things about this suite are not optional:</p>
 <ul>
 <li><strong>Never trigger a poll against the test database via <code>bin/rails runner</code> while <code>RAILS_ENV=test</code>.</strong> <code>bin/rails runner</code> boots a <em>separate</em> process from the test run; anything it writes lands in the same SQLite test database the test suite is using and will corrupt whatever test happens to be running concurrently. If you need to experiment against the test fixtures, do it inside <code>bin/rails console -e test</code> sequentially, never in parallel with <code>bin/rails test</code>.</li>

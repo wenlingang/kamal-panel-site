@@ -1,140 +1,268 @@
-/* Copied from kamal-panel's app/assets/stylesheets/application.css (the :root and dark-theme
-   blocks only). Don't edit here — copy the blocks again when the panel's tokens change. */
+/* Copied from kamal-panel's app/assets/stylesheets/application.css (the light, dark and
+   theme-independent :root blocks only). Don't edit here — copy the blocks again when the panel's
+   tokens change. */
 
 :root {
-  --surface: #f6f4ef;
-  --ink: #2a2724;
-  --ink-muted: #6b645b;
-  --rule: #e4dfd4;
-  --flash-bg: #eeeae1;
-  --brand: #f0a500;
-  --mark-tile: #2a2724;
+  --canvas: #edf0f3;
+  --panel: #ffffff;
+  --panel-sunken: #f4f6f8;
+  --panel-hover: #f7f9fb;
+  --ink: #14181d;
+  --ink-muted: #58616c;
+  --rule: #d5dbe1;
+  --rule-strong: #b3bcc6;
+
+  --signal: #2e5bda;
+  --signal-fill: #2e5bda;
+  --signal-fill-hover: #2349b8;
+  --signal-ink: #ffffff;
+  --signal-tint: #e8eefc;
+  --signal-tint-ink: #1d3fa8;
+  --focus: #2e5bda;
+
+  /* The sidebar and the narrow-screen top bar: graphite in both themes. */
+  --side-bg: #14181d;
+  --side-ink: #c9d1da;
+  --side-muted: #8a95a3;
+  --side-hover: #1f252c;
+  --side-current-bg: #2a313a;
+  --side-current-ink: #ffffff;
+  --side-accent: #6f93ff;
+  --side-rule: #262c34;
+
+  /* The logo: a blue tile, a white plate and a gold cord. The tile has to hold
+     against both the graphite sidebar and the light canvas (non-text, 3:1). */
+  --mark-tile: #2e5bda;
   --mark-on: #ffffff;
-  --mark-gold: #f0a500;
-  --output-bg: #221f1c;
-  --output-ink: #e8e6e1;
-  --output-rule: #221f1c;
-  --action: #1462b8;
-  --action-fill: #1462b8;
-  --action-ink: #ffffff;
-  --action-rule: #0f4f96;
+  --mark-gold: #ffc53d;
+
+  /* Machine output (action runs, config errors, hook scripts): dark in both themes. */
+  --output-bg: #0e1116;
+  --output-ink: #e6eaef;
+  --output-muted: #9aa4af;
+  --output-rule: #262c34;
+
+  /* Log viewer: level colours, keyword highlight and per-host tags, all on the
+     output background. Host tags only tell hosts apart, so they avoid the
+     status hues' meanings (no plain green/red). */
+  --log-error: #ff9b94;
+  --log-warn: #f2c66d;
+  --log-mark-bg: #f2c66d;
+  --log-mark-ink: #14181d;
+  --log-host-0: #7cc4ff;
+  --log-host-1: #c3a6ff;
+  --log-host-2: #6ee7d2;
+  --log-host-3: #ffb47a;
+  --log-host-4: #f7a1c4;
+  --log-host-5: #d2e58a;
+
   --field-bg: #ffffff;
-  --field-ink: #2a2724;
-  --field-rule: #c6bfb2;
-  --field-focus: #1462b8;
-  --card-bg: #ffffff;
-  --card-hover: #faf8f4;
+  --field-ink: #14181d;
+  --field-rule: #aab4bf;
+
   --btn-bg: #ffffff;
-  --btn-ink: #2a2724;
-  --btn-rule: #d5cec1;
-  --danger-ink: #a3231b;
-  --danger-rule: #d8a19d;
-  --drift-bg: #fff3e0;
-  --drift-ink: #8a4b00;
-  --drift-rule: #f0c080;
-  --drift-edge: #d98a2b;
-  --unhealthy-bg: #fdeceb;
-  --unhealthy-ink: #991c14;
-  --unhealthy-rule: #f2b0ab;
-  --unhealthy-edge: #c0392b;
-  --unreachable-bg: #eae6dd;
-  --unreachable-ink: #4a453e;
-  --unreachable-rule: #cfc8ba;
-  --unreachable-edge: #8d857a;
-  --ok-bg: #e6f2e8;
-  --ok-ink: #1d5c34;
-  --ok-rule: #a9d3b3;
-  --ok-edge: #2f8a4e;
-  --unknown-bg: #f0eee9;
-  --unknown-ink: #67615a;
-  --unknown-rule: #d8d5cf;
-  --unknown-edge: #b3aca2;
-  --ring: 0 0 0 3px rgba(20, 98, 184, 0.35);
-  --shadow-xs: 0 1px 2px rgba(42, 39, 36, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(42, 39, 36, 0.1), 0 2px 4px -2px rgba(42, 39, 36, 0.1);
-  --popover-bg: #ffffff;
-  --accent-bg: #f1eee8;
-  --lift-raised: 0 1px 2px rgba(42, 39, 36, 0.05), 0 10px 28px rgba(42, 39, 36, 0.07);
-  --card-raised: #ffffff;
+  --btn-ink: #14181d;
+  --btn-rule: #c3cbd4;
+  --btn-hover: #f2f4f7;
+
+  --danger-ink: #b42318;
+  --danger-rule: #e5a29b;
+  --danger-tint: #fdecea;
+
+  --ok-bg: #e2f3e9;
+  --ok-ink: #155c36;
+  --ok-rule: #a8d8bb;
+  --ok-edge: #2c9a5a;
+
+  --drift-bg: #fdf0da;
+  --drift-ink: #8a4a00;
+  --drift-rule: #efc27a;
+  --drift-edge: #b26e0a;
+
+  --unhealthy-bg: #fce9e9;
+  --unhealthy-ink: #a3191f;
+  --unhealthy-rule: #f0b3b3;
+  --unhealthy-edge: #d23a3a;
+
+  --unreachable-bg: #e3e7ec;
+  --unreachable-ink: #3d4652;
+  --unreachable-rule: #c0c8d1;
+  --unreachable-edge: #5e6876;
+
+  --unknown-bg: #eef1f4;
+  --unknown-ink: #58616c;
+  --unknown-rule: #d5dbe1;
+  --unknown-edge: #aab3bd;
+
+  /* A heartbeat cell with no round recorded yet. */
+  --hb-empty: #e1e6eb;
+
+  /* Metrics chart lines, on the panel (non-text, 3:1). They only tell series apart, so
+     they keep clear of the status hues: no plain green, amber or red. */
+  --chart-1: #2b63d9;
+  --chart-2: #8b4fd6;
+  --chart-3: #0d8580;
+  --chart-4: #c03a7d;
+  --chart-5: #6f7a00;
+  --chart-6: #9c5a2e;
+
+  /* Elevation is by role, not decoration: panels and cards sit flat on the canvas;
+     only things that float above the page (menus, dialogs, the drawer) cast a shadow. */
+  --ring: 0 0 0 3px rgba(46, 91, 218, 0.3);
+  --shadow-pop: 0 10px 28px rgba(20, 24, 29, 0.16), 0 1px 3px rgba(20, 24, 29, 0.08);
+  --shadow-lift: 0 2px 6px rgba(20, 24, 29, 0.08);
+  --scrim: rgba(10, 12, 15, 0.5);
 }
 
+/* ── Palette: dark ───────────────────────────────────────────────────
+   Not an inversion of the light one: surfaces step up in brightness instead of
+   relying on shadows (which barely show on dark), and status colours are
+   re-tuned so their -ink stays readable on their own dark -bg. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: #1c1a18;
-    --ink: #e9e5dd;
-    --ink-muted: #a39b90;
-    --rule: #38342f;
-    --flash-bg: #2b2825;
-    --brand: #f5b942;
-    --mark-tile: #38342f;
-    --mark-on: #f6f4ef;
-    --mark-gold: #f5b942;
-    --output-bg: #131211;
-    --output-ink: #e8e6e1;
-    --output-rule: #38342f;
-    --action: #8ab4f8;
-    --action-fill: #2f6fd0;
-    --action-ink: #ffffff;
-    --action-rule: #1f57a8;
-    --field-bg: #26231f;
-    --field-ink: #e9e5dd;
-    --field-rule: #55504a;
-    --field-focus: #8ab4f8;
-    --card-bg: #26231f;
-    --card-hover: #2e2a26;
-    --btn-bg: #2b2825;
-    --btn-ink: #e9e5dd;
-    --btn-rule: #4b463f;
-    --danger-ink: #f4a5a0;
+    --canvas: #0f1216;
+    --panel: #171b21;
+    --panel-sunken: #1c2128;
+    --panel-hover: #1e232a;
+    --ink: #e6eaef;
+    --ink-muted: #9aa4af;
+    --rule: #2a3038;
+    --rule-strong: #3e4651;
+
+    --signal: #86a8ff;
+    --signal-fill: #3b66dd;
+    --signal-fill-hover: #2f58c7;
+    --signal-ink: #ffffff;
+    --signal-tint: #17233f;
+    --signal-tint-ink: #a9c1ff;
+    --focus: #86a8ff;
+
+    --side-bg: #0b0d10;
+    --side-ink: #c9d1da;
+    --side-muted: #7d8894;
+    --side-hover: #161a20;
+    --side-current-bg: #1f252d;
+    --side-current-ink: #ffffff;
+    --side-accent: #86a8ff;
+    --side-rule: #1c2127;
+
+    --mark-tile: #3b66dd;
+    --mark-on: #ffffff;
+    --mark-gold: #ffd166;
+
+    --output-bg: #0a0c0f;
+    --output-ink: #e6eaef;
+    --output-muted: #9aa4af;
+    --output-rule: #262c34;
+
+    /* Log viewer: level colours, keyword highlight and per-host tags, all on the
+       output background. Host tags only tell hosts apart, so they avoid the
+       status hues' meanings (no plain green/red). */
+    --log-error: #ff9b94;
+    --log-warn: #f2c66d;
+    --log-mark-bg: #f2c66d;
+    --log-mark-ink: #14181d;
+    --log-host-0: #7cc4ff;
+    --log-host-1: #c3a6ff;
+    --log-host-2: #6ee7d2;
+    --log-host-3: #ffb47a;
+    --log-host-4: #f7a1c4;
+    --log-host-5: #d2e58a;
+
+    --field-bg: #12161b;
+    --field-ink: #e6eaef;
+    --field-rule: #4a535e;
+
+    --btn-bg: #1c2128;
+    --btn-ink: #e6eaef;
+    --btn-rule: #3a424c;
+    --btn-hover: #232932;
+
+    --danger-ink: #f49b95;
     --danger-rule: #6e2e2a;
-    --drift-bg: #3a2a10;
-    --drift-ink: #f0b970;
-    --drift-rule: #6b4d1c;
-    --drift-edge: #d98a2b;
-    --unhealthy-bg: #3a1a18;
-    --unhealthy-ink: #f4a5a0;
-    --unhealthy-rule: #6e2e2a;
-    --unhealthy-edge: #c0392b;
-    --unreachable-bg: #302c28;
-    --unreachable-ink: #bdb7ac;
-    --unreachable-rule: #4a453e;
-    --unreachable-edge: #8d857a;
-    --ok-bg: #16301f;
-    --ok-ink: #8fd4a6;
-    --ok-rule: #2c5a3a;
-    --ok-edge: #2f8a4e;
-    --unknown-bg: #2a2622;
-    --unknown-ink: #aeaaa2;
-    --unknown-rule: #403b35;
-    --unknown-edge: #b3aca2;
-    --ring: 0 0 0 3px rgba(138, 180, 248, 0.35);
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.5);
-    --popover-bg: #2b2825;
-    --accent-bg: #353128;
-    --lift-raised: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.45);
-    --card-raised: #332f2a;
+    --danger-tint: #3a1a1c;
+
+    --ok-bg: #13281d;
+    --ok-ink: #7fd3a2;
+    --ok-rule: #24503a;
+    --ok-edge: #3fb872;
+
+    --drift-bg: #33260f;
+    --drift-ink: #f2bd6b;
+    --drift-rule: #5c4519;
+    --drift-edge: #e0a23a;
+
+    --unhealthy-bg: #3a1a1c;
+    --unhealthy-ink: #f6a6a6;
+    --unhealthy-rule: #6a2c2f;
+    --unhealthy-edge: #ef5b5b;
+
+    --unreachable-bg: #262c34;
+    --unreachable-ink: #bcc4ce;
+    --unreachable-rule: #3a424c;
+    --unreachable-edge: #8c97a5;
+
+    --unknown-bg: #1e232a;
+    --unknown-ink: #9aa4af;
+    --unknown-rule: #2a3038;
+    --unknown-edge: #4a525c;
+
+    --hb-empty: #262c34;
+
+    /* Metrics chart lines, on the panel (non-text, 3:1). They only tell series apart, so
+       they keep clear of the status hues: no plain green, amber or red. */
+    --chart-1: #7aa2ff;
+    --chart-2: #c29bff;
+    --chart-3: #45c7bd;
+    --chart-4: #f283b8;
+    --chart-5: #c6cf5a;
+    --chart-6: #e0a07a;
+
+    --ring: 0 0 0 3px rgba(134, 168, 255, 0.35);
+    --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.4);
+    --scrim: rgba(0, 0, 0, 0.6);
   }
 }
 
+/* ── Theme-independent tokens ────────────────────────────────────────
+   Typography, shape, spacing. CJK typefaces are listed explicitly: without them,
+   machines lacking PingFang fall back to a face that does not match the Latin
+   one, and line height and weight go off. Monospace is for machine data only
+   (versions, hosts, fingerprints, output) — never for decoration. */
 :root {
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
              "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas,
                "Liberation Mono", monospace;
-  --text-2xl:  1.5rem;
-  --text-xl:   1.25rem;
-  --text-base: 1rem;
-  --text-sm:   0.875rem;
-  --text-xs:   0.75rem;
-  --radius-card:    0.75rem;
-  --radius-control: 0.5rem;
-  --radius-pill:    999px;
-  --radius-focus:   0.1875rem;
-  --radius-dot:      999px;
-  --radius-hairline: 0.125rem;
-  --line-gold:   3px;
-  --line-status: 4px;
+
+  /* Type scale: five steps, adjacent ratios at least 1.2 for the voice steps
+     (24 / 20 / 16); 14 and 12 are told apart by context, not size. Plus one
+     display step used only for the big numbers in the status summary strip. */
+  --text-display: 1.75rem;  /* 28px status-strip counts */
+  --text-2xl:  1.5rem;      /* 24px page title, one per page */
+  --text-xl:   1.25rem;     /* 20px dialog titles */
+  --text-base: 1rem;        /* 16px section titles, app names */
+  --text-sm:   0.875rem;    /* 14px body, tables, buttons */
+  --text-xs:   0.75rem;     /* 12px table headers, badges, captions */
+
+  /* Radius varies by role, so not every block reads as the same card:
+     controls and panels are near-square (instruments), status badges are small
+     tags rather than pills, only floating layers (dialogs, menus) get rounder. */
+  --radius-cell:    0.0625rem;  /* heartbeat cells */
+  --radius-tag:     0.25rem;    /* status badges, counters */
+  --radius-control: 0.375rem;   /* buttons, fields */
+  --radius-panel:   0.375rem;   /* panels, app cards, the summary strip */
+  --radius-float:   0.625rem;   /* dialogs, menus, the sign-in card */
+  --radius-focus:   0.1875rem;  /* focus outline on bare elements */
+  --radius-dot:     999px;      /* sentinel, not a size: a fully round end */
+
+  --hairline: 1px;   /* every border: a divider, not content, so it does not scale */
+  --edge: 3px;       /* status edge on app cards, current-tab and current-nav markers */
+  --focus-width: 2px;
+
+  /* Spacing, named by relationship:
+     label-to-control < between groups < between sections. */
   --space-xxs: 0.125rem;
   --space-xs:  0.25rem;
   --space-sm:  0.5rem;
@@ -142,9 +270,18 @@
   --space-lg:  1rem;
   --space-xl:  1.5rem;
   --space-xxl: 2rem;
-  --control-md: 2.25rem;
-  --control-sm: 1.75rem;
+
+  --sidebar-width: 14.5rem;
+  --page-max: 96rem;
+  --form-max: 48rem;
+
+  /* Two control heights, switched as a whole with their font size and padding. */
+  --control-md: 2.25rem;  /* 36px forms, dialogs, page-level actions */
+  --control-sm: 1.75rem;  /* 28px in-row actions, toolbars */
+
   --icon-md: 1rem;
   --icon-sm: 0.875rem;
-  --lift: 0 1px 2px rgba(42, 39, 36, 0.06);
+
+  --heartbeat-height: 1.25rem;
+  --heartbeat-gap: 0.125rem;
 }
