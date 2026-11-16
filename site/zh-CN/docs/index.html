@@ -8,23 +8,41 @@
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="en" href="../../docs/">
   <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="../../assets/tokens.css">
   <link rel="stylesheet" href="../../assets/site.css">
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="../../assets/site.js" defer></script>
 </head>
 <body>
-  <header class="site-nav">
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="nav">
     <div class="wrap">
-      <a class="brand" href="../"><img src="../../assets/icon.svg" alt="">kamal-panel</a>
+      <a class="brand" href="../"><img src="../../assets/icon.svg" alt="" width="30" height="30">kamal-panel</a>
+      <a class="opt" href="../#why">为什么</a>
+      <a class="opt" href="../#features">功能</a>
+      <a class="opt" href="../#install">安装</a>
       <a href="./" aria-current="page">文档</a>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="../../docs/" hreflang="en" lang="en">English</a>
+      <a class="gh" href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+      <a class="lang" href="../../docs/" hreflang="en" lang="en">English</a>
     </div>
   </header>
+  <div class="docs-head">
+    <div class="wrap">
+      <h1 class="display">文档</h1>
+      <p>一个面向 <a href="https://kamal-deploy.org/">Kamal</a> 2 部署的轻量运维平台：几秒钟回答「有没有哪里出问题了」的总览、跨主机的集中日志、发布 CI 已经构建好的版本、日常操作（重启、停止/启动、维护模式、回滚……）、带通知的告警规则，以及按分钟采集的资源监控——不用再挨个 SSH 上机器。</p>
+      <p>kamal-panel <strong>不是</strong> Kamal 的替代品。它通过 SSH 读取 Kamal 本来就会产生的状态（<code>docker ps</code>、<code>kamal-proxy list --json</code>、<code>docker stats</code>、<code>docker logs</code>），它做的每一次变更都是调用真正的 <code>kamal</code> CLI。镜像仍然由你的 CI 构建和推送。</p>
+      <p>先看<a href="#quick-start">快速试用</a>；部署到任何地方之前读一遍<a href="#security">安全边界</a>；新功能见<a href="#new">本版新增</a>。</p>
+    </div>
+  </div>
 
-  <main class="docs wrap">
+  <main class="docs wrap" id="main">
     <nav class="toc" aria-label="本页目录">
       <p>本页目录</p>
       <ol>
+          <li><a href="#quick-start">快速试用</a></li>
           <li><a href="#security">安全边界</a></li>
           <li><a href="#deploy">部署面板</a></li>
           <li><a href="#roles">角色</a></li>
@@ -34,16 +52,28 @@
           <li><a href="#logs">日志</a></li>
           <li><a href="#alerts">告警与通知</a></li>
           <li><a href="#metrics">资源监控</a></li>
+          <li><a href="#collection">采集设置</a></li>
           <li><a href="#retention">数据保留</a></li>
+          <li><a href="#new">本版新增</a></li>
           <li><a href="#not-doing">刻意不做的事</a></li>
           <li><a href="#scale">规模上限</a></li>
           <li><a href="#development">本地开发</a></li>
       </ol>
     </nav>
     <article class="prose">
-      <h1>文档</h1>
-<p>一个面向 <a href="https://kamal-deploy.org/">Kamal</a> 2 部署的轻量运维平台：几秒钟回答「有没有哪里出问题了」的总览、跨主机的集中日志、发布 CI 已经构建好的版本、日常操作（重启、停止/启动、维护模式、回滚……）、带通知的告警规则，以及按分钟采集的资源监控——不用再挨个 SSH 上机器。</p>
-<p>kamal-panel <strong>不是</strong> Kamal 的替代品。它通过 SSH 读取 Kamal 本来就会产生的状态（<code>docker ps</code>、<code>kamal-proxy list --json</code>、<code>docker stats</code>、<code>docker logs</code>），它做的每一次变更都是调用真正的 <code>kamal</code> CLI。镜像仍然由你的 CI 构建和推送。</p>
+<section><h2 id="quick-start">快速试用</h2>
+<p>用预构建镜像试用面板，不需要构建，也不需要准备任何密钥：</p>
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">docker</span> run <span class="at">-d</span> <span class="at">--name</span> kamal-panel <span class="at">-p</span> 8080:80 <span class="dt">\</span>
+  <span class="at">-v</span> kamal_panel_storage:/rails/storage <span class="dt">\</span>
+  ghcr.io/wenlingang/kamal-panel:latest
+<span class="ex">docker</span> logs kamal-panel 2<span class="op">&gt;&amp;</span>1 <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span>   <span class="co"># 创建第一个管理员的一次性链接</span></code></pre></div>
+<p>打开日志里的链接（地址换成 <code>http://localhost:8080</code>），创建第一个管理员，然后粘贴应用的 <code>deploy.yml</code> 和 Kamal 所用的 SSH 私钥来添加应用。镜像同时提供 <code>linux/amd64</code> 与 <code>linux/arm64</code>。</p>
+<ul>
+<li><strong>首次启动生成密钥。</strong>没有通过环境变量提供 <code>SECRET_KEY_BASE</code> 和三个 <code>AR_ENCRYPTION_*</code> 时，首次启动会自动生成，存到卷里的 <code>storage/panel_secrets.yml</code>。它和数据库在同一个卷里，拿到卷的人就能解密保存的 SSH 私钥。正式使用前，把文件里的值挪到环境变量里，再删掉这个文件。</li>
+<li><strong>健康检查。</strong><code>GET /health</code> 汇报面板后台任务（状态采集、指标采集、告警评估）是否还在跑，停滞时返回 503，可以接外部探活来监控面板自己。<code>/up</code> 只表示进程活着。后台任务停滞时，已登录的用户也会在每个页面顶部看到提示。</li>
+</ul>
+<p>正式部署请用 Kamal，见<a href="#deploy">部署面板</a>。</p>
+</section>
 <section><h2 id="security">安全边界</h2>
 <blockquote>
 <p><strong>面板的安全级别，等于它所管理的每一台服务器的安全级别。</strong>任何能访问到面板并读到它数据库的人，都可以间接地操作你的基础设施——包括往上面发布。请把它当作一把 SSH 私钥来对待。</p>
@@ -88,7 +118,9 @@
 </ul>
 <p>仓库里的 <code>.kamal/hooks/pre-deploy</code> 和 <code>post-deploy</code> 就是<a href="#deploy-reporting">部署上报</a>一节里那两段片段的可复用版本：它们从环境变量读取 <code>PANEL_URL</code> 和 <code>PANEL_TOKEN</code>，在这两个变量未设置时静默退出，这样一个还没接入面板的仓库就不会在每次部署时对着空气发请求。</p>
 <h3 id="first-admin">第一个 admin 账号</h3>
-<p>永远不存在默认密码 —— 一个自带公开凭据的面板比完全没有鉴权更糟，因为它看起来是受保护的。第一个 <code>admin</code> 账号改为在灌种子数据时由环境变量创建：</p>
+<p>永远不存在默认密码 —— 一个自带公开凭据的面板比完全没有鉴权更糟，因为它看起来是受保护的。还没有任何用户时，面板启动会在日志里打印一条<strong>一次性设置链接</strong>，打开它在浏览器里创建第一个 <code>admin</code>：</p>
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">bin/kamal</span> app logs <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span></code></pre></div>
+<p>也可以照旧在灌种子数据时由环境变量创建：</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_EMAIL</span><span class="op">=</span>you@example.com <span class="dt">\</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>一个强而唯一的密码<span class="op">&gt;</span> <span class="dt">\</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bin/rails <span class="ex">db:seed</span></span></code></pre></div>
@@ -164,7 +196,8 @@
 </ol>
 </section>
 <section><h2 id="git">Git 集成</h2>
-<p>Git 连接是一个由 admin 管理的只读 API token，对应一个 GitHub 或 GitLab 实例（包括自建 GitLab），在<strong>设置 → Git</strong> 里配置。只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
+<p>Git 连接是一个由 admin 管理的只读 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
+<p>私有部署实例如果用的是自签名或公司内部 CA 证书，可以把 CA（PEM 格式，可以多个）填进连接，只对这个连接生效。修改 API 地址或 CA 证书时必须重新输入 token，已保存的 token 不会在新的信任设置下发出去。</p>
 <p>在应用上，admin 选择连接、仓库（GitHub 上是 <code>owner/repo</code>，GitLab 上是完整项目路径）、可选的分支，以及 CI 给镜像打的<strong>版本格式</strong>——完整 commit sha（Kamal 默认）、短 sha 或 Git tag。面板把这个值作为 <code>--version</code> 交给 Kamal。</p>
 <p>有了连接，面板会显示 commit、作者、CI 状态、镜像是否就绪，以及线上版本与目标版本之间的改动，并把部署历史里的版本链接到对应 commit。这些都是可选的，出问题时安静降级：Git 平台不可用时，版本列表变成「手动输入版本」，标签页不会挂掉。响应会短暂缓存，刷新页面不会重复消耗 token 的配额。token 如何受保护，见<a href="#outbound">面板会连接哪些外部服务</a>。</p>
 </section>
@@ -207,9 +240,39 @@
 <p>每分钟，对每个配置了 SSH 私钥的应用，面板在每台主机上执行一条命令，输出 <code>docker stats --no-stream</code> 以及主机的 <code>/proc/loadavg</code>、<code>nproc</code>、<code>/proc/meminfo</code>、<code>/proc/stat</code> 和 <code>/</code> 的 <code>df</code>。它只保留属于该应用的容器（按 Kamal 的命名：各角色、accessory，以及该主机的 kamal-proxy）和主机数据，按应用存储。</p>
 <p>应用的<strong>监控</strong>标签页可以看最近 1 小时、6 小时、24 小时或 7 天的容器 CPU 与内存曲线（有内存上限的会画出上限）、每台主机的 CPU、内存、磁盘和负载曲线，以及最新一次采样的表格。总览卡片显示当前的 CPU 和内存。容器 CPU 用的是 docker 自己的口径，100% 等于一个完整的核。kamal-proxy 由该主机上的所有应用共用，所以会显示，但不计入应用的合计，也不参与告警。连不上的主机不记录任何数据——图表上的空缺比一个 0 更诚实地表示「没有数据」。</p>
 </section>
+<section><h2 id="collection">采集设置</h2>
+<p>面板对主机的采集力度由部署它的人决定：面板通常和生产应用共用主机，只有你知道那些主机还剩多少余量。内置默认值在 <code>config/collection.yml</code>，可以按以下顺序覆盖（后者优先）：</p>
+<ol>
+<li>同样结构的覆盖文件（只写一部分也行）：<code>$COLLECTION_CONFIG</code>，或面板卷里的 <code>storage/collection.yml</code>，改它不需要重新构建镜像；</li>
+<li>全局值的环境变量：<code>COLLECTION_&lt;SECTION&gt;_&lt;KEY&gt;</code>，例如 <code>COLLECTION_STATUS_IDLE=120</code>、<code>COLLECTION_METRICS_CONTAINERS=false</code>、<code>COLLECTION_RETENTION_DAYS=3</code>（写在面板 <code>deploy.yml</code> 的 <code>env.clear</code> 下）。</li>
+</ol>
+<div class="table-wrap"><table>
+<thead><tr><th>设置</th><th>默认值</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>status.idle</code> / <code>viewing</code> / <code>burst</code></td><td>60 / 10 / 5 秒</td><td>没人看时、有人打开该应用时、以及发布或操作后 90 秒内的状态轮询间隔。</td></tr>
+<tr><td><code>status.proxy</code></td><td>true</td><td>每次轮询是否读取 kamal-proxy 的路由表。</td></tr>
+<tr><td><code>metrics.every</code></td><td>1 分钟</td><td>资源采样间隔（1–60 分钟）。<code>metrics.containers: false</code> 只保留开销很小的主机级数据。</td></tr>
+<tr><td><code>log_scan.enabled</code></td><td>true</td><td>日志关键词告警规则。</td></tr>
+<tr><td><code>alerts.every</code></td><td>30 秒</td><td>告警规则的评估间隔。</td></tr>
+<tr><td><code>retention.days</code></td><td>7</td><td>采集数据保留天数（1–90）。</td></tr>
+</tbody></table></div>
+<p><code>hosts:</code> 段可以按主机覆盖 <code>metrics</code>、<code>status.proxy</code> 和 <code>log_scan</code>，键名与应用 <code>deploy.yml</code> 里写的主机完全一致。配置只在启动时读取一次，改完重启面板生效。超出范围的值或不存在的键会让启动失败，并在报错里指出是哪一项。</p>
+</section>
 <section><h2 id="retention">数据保留</h2>
-<p>面板每天清理一次自己采集的数据：状态快照（每台主机保留最新的一条和最新一条可达的记录）、容器与主机监控数据、已恢复的告警，都保留 <strong>7 天</strong>——这也是所有图表和历史视图能看到的最远范围。pending 和 firing 状态的告警是实时状态，从不清理。</p>
+<p>面板每天清理一次自己采集的数据：状态快照（每台主机保留最新的一条和最新一条可达的记录）、kamal-proxy 路由、容器与主机监控数据、已恢复的告警，默认保留 <strong>7 天</strong>——这也是所有图表和历史视图能看到的最远范围。在<a href="#collection">采集设置</a>里改 <code>retention.days</code>（1–90）可以调长或调短。pending 和 firing 状态的告警是实时状态，从不清理。</p>
 <p>刻意不清理的：<strong>审计日志</strong>（按设计不可删除）和<strong>部署历史</strong>——一份很小、永久保存的「什么时候发布了什么」的记录，回滚和事后复盘都要靠它。日志本身根本不存储，需要时从 <code>docker logs</code> 读取。</p>
+</section>
+<section><h2 id="new">本版新增</h2>
+<p>以下功能随当前版本一起发布。这里只做简要说明，具体设置以面板界面上的说明为准。</p>
+<ul>
+<li><strong>解读发布失败。</strong>发布失败时，面板会读取输出，给出可能的原因、修复建议和一条可以直接复制的命令——原始输出仍然保留在旁边。</li>
+<li><strong>只在翻转时通知。</strong>规则的结果从「通过」翻到「失败」时通知，翻回来时发恢复通知，而不是每轮评估都发。</li>
+<li><strong>维护窗口与告警静默。</strong>可以静默某个应用或全部应用，立即开始或预约时间，持续一段时间或直到手动结束。期间告警照常判断和显示，只是不发通知。在面板里把应用切到维护模式会自动静默，恢复上线后解除。</li>
+<li><strong>证书到期告警。</strong>面板每小时读取一次应用所有 HTTPS 域名（<code>proxy.ssl</code>）的证书；「证书即将到期」规则在到期前指定天数触发（默认 14 天）。</li>
+<li><strong>在 destination 之间晋升版本。</strong>把某个 Kamal destination（比如 <code>staging</code>）上运行的版本，用 <code>--skip-push</code> 发布到另一个（<code>production</code>）：同一个镜像，不重新构建；和普通发布一样有确认页、锁和审计。</li>
+<li><strong>accessory 数据库定时备份。</strong>PostgreSQL、MySQL、MariaDB 类型的 accessory 通过 SSH 在容器内导出，使用容器环境变量里已有的账号密码，gzip 压缩后按计划上传到 S3 兼容存储（AWS S3、Cloudflare R2、MinIO、阿里云 OSS 等），保留份数可设。下载链接 5 分钟有效并记入审计；应用页给出恢复命令。另有「备份失败」告警条件。</li>
+<li>总览页的<strong>「需要处理」清单</strong>，汇总那些不会自己好的问题（备份失败或逾期、证书快到期、配置无法解析、通知渠道发不出去）；<strong>每周一摘要</strong>，发到勾选了它的通知渠道；<strong>公开状态页</strong>，地址 <code>/status</code>，只展示你挑选的应用的名称和状态，不会出现主机或版本；以及面板有新版本时给管理员的提示（设置 <code>PANEL_UPDATE_CHECK=false</code> 可关闭检查）。</li>
+</ul>
 </section>
 <section><h2 id="not-doing">刻意不做的事</h2>
 <div class="table-wrap"><table>
@@ -226,7 +289,7 @@
 </tr>
 <tr>
 <td>自动发布</td>
-<td>每一次发布都由人发起。没有推送即发布，没有晋级流水线，没有定时发布。</td>
+<td>每一次发布都由人发起——在 destination 之间晋升版本也一样。没有推送即发布，没有定时发布。</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / 任意远程 shell</td>
@@ -258,7 +321,7 @@
 <section><h2 id="scale">规模上限</h2>
 <p>本设计的目标是<strong>最多约 50 台主机</strong>。所有工作都由一台机器通过 SSH 完成，按「应用 × 主机」扇出：</p>
 <ul>
-<li><strong>状态轮询</strong>——每个应用的每台已配置主机一轮 <code>docker ps</code>：没人看时每 60 秒一次，有人打开该应用时每 10 秒一次，操作结束后有一小段每 2 秒一次的密集轮询。</li>
+<li><strong>状态轮询</strong>——每个应用的每台已配置主机一轮 <code>docker ps</code>：没人看时每 60 秒一次，有人打开该应用时每 10 秒一次，发布或操作后 90 秒内每 5 秒一次（均为默认值，见<a href="#collection">采集设置</a>）。</li>
 <li><strong>资源监控</strong>——每个应用的每台主机每分钟再多一条 SSH 命令，不管有没有人在看；<code>docker stats --no-stream</code> 在每台主机上要花一两秒。多个应用共用的主机会被每个应用各访问一次。到下一分钟时还没跑完的一轮会被丢弃，而不是排队。</li>
 <li><strong>日志查询和日志关键字规则</strong>——每次查询或扫描，每台主机一个 SSH 会话。</li>
 </ul>
@@ -297,10 +360,14 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <span>kamal-panel</span>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="https://kamal-deploy.org/">Kamal</a>
-      <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT 协议</a>
+      <a class="brand" href="../"><img src="../../assets/icon.svg" alt="" width="24" height="24">kamal-panel</a>
+      <nav aria-label="页脚">
+        <a href="../">首页</a>
+        <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+        <a href="https://kamal-deploy.org/">Kamal</a>
+        <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT 协议</a>
+        <a href="../../docs/" hreflang="en" lang="en">English</a>
+      </nav>
     </div>
   </footer>
 </body>

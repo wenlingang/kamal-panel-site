@@ -3,187 +3,489 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kamal-panel — a lightweight ops platform for Kamal 2</title>
-  <meta name="description" content="Status, logs, deploys of CI-built versions, everyday actions, alerts and resource metrics for your Kamal 2 apps. Self-hosted, one container, works over SSH through Kamal's own commands.">
+  <title>kamal-panel — a self-hosted ops panel for Kamal</title>
+  <meta name="description" content="Deploy versions your CI built, watch every host, read logs, get alerted and roll back — a self-hosted panel on top of Kamal 2. One container, runs the real kamal CLI over SSH, never touches your source.">
   <meta property="og:title" content="kamal-panel">
-  <meta property="og:description" content="A lightweight ops platform for Kamal 2: status, logs, deploys, actions, alerts and metrics.">
-  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-light.png">
+  <meta property="og:description" content="A self-hosted ops panel on top of Kamal 2: deploys, status, logs, metrics, alerts and rollback.">
+  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-dark.png">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="zh-CN" href="zh-CN/">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/site.css">
-  <script src="assets/copy.js" defer></script>
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="assets/site.js" defer></script>
 </head>
 <body>
-  <header class="site-nav">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
     <div class="wrap">
-      <a class="brand" href="./"><img src="assets/icon.svg" alt="">kamal-panel</a>
+      <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="30" height="30">kamal-panel</a>
+      <a class="opt" href="#why">Why</a>
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#install">Install</a>
       <a href="docs/">Docs</a>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="zh-CN/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a class="gh" href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+      <a class="lang" href="zh-CN/" hreflang="zh-CN" lang="zh-CN">中文</a>
     </div>
   </header>
 
-  <main>
-    <section id="hero" class="hero">
-      <div class="wrap">
-        <h1>A lightweight ops platform for Kamal 2.</h1>
-        <p class="lead">See which app is broken in a few seconds, read logs across hosts, deploy a version your CI already built, restart or roll back, and get alerted when something goes wrong. kamal-panel works over SSH through the same <code>kamal</code> commands you run today — it doesn't replace Kamal, and it never builds images.</p>
-        <p class="note">The panel deploys with Kamal, just like your apps. The install guide covers secrets and the first admin account.</p>
-        <div class="command">
-          <pre id="install-command">git clone https://github.com/wenlingang/kamal-panel.git && cd kamal-panel
-bin/rails db:encryption:init   # keep these keys safe
-# set image, servers.web and proxy.host in config/deploy.yml
-bin/kamal setup</pre>
-          <button type="button" data-copy="install-command" data-label="Copy" data-copied="Copied" data-failed="Copy failed">Copy</button>
+  <div class="hero-band">
+    <div class="wrap hero">
+      <div>
+        <p class="eyebrow"><span class="dot"></span>Self-hosted · open source · for Kamal 2</p>
+        <h1 class="display">Kamal ships it. The panel <em>keeps watch.</em></h1>
+        <p class="lede">A web panel for the apps you already deploy with Kamal: <strong>status on every host, one-click deploys of the image CI built, logs, metrics, alerts and rollback.</strong> Every action runs the real <code>kamal</code> CLI over SSH — stop using the panel any day and nothing about how you deploy changes.</p>
+        <div class="cmd">
+          <div class="cmd-head"><span>Try it — no build, no secrets to prepare</span><button class="copy" type="button" data-copy="hero-cmd" data-done="Copied" data-fail="Press ⌘C">Copy</button></div>
+          <pre id="hero-cmd">docker run -d --name kamal-panel -p 8080:80 \
+  -v kamal_panel_storage:/rails/storage \
+  ghcr.io/wenlingang/kamal-panel:latest
+docker logs kamal-panel 2>&amp;1 | grep '\[setup\]'</pre>
         </div>
         <div class="actions">
-          <a class="button primary" href="https://github.com/wenlingang/kamal-panel">View on GitHub</a>
-          <a class="button" href="docs/#deploy">Install guide</a>
+          <a class="btn" href="#install">Install guide
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn ghost" href="https://github.com/wenlingang/kamal-panel">View on GitHub</a>
+        </div>
+      </div>
+
+      <div class="demo">
+        <div class="console" aria-hidden="true">
+          <div class="console-bar">
+            <span class="lights"><i></i><i></i><i></i></span>
+            <span class="crumb"><b id="c-app">demo-shop</b><span>/</span><span id="c-page">Deploy</span><span class="tag info" id="c-dest">production</span></span>
+          </div>
+          <div class="console-body">
+            <div class="console-side">
+              <ul id="c-side">
+                <li data-k="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</li>
+                <li data-k="deploys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.180 2.180 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>Deploys</li>
+                <li data-k="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>Logs</li>
+                <li data-k="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerts<span class="n" id="c-badge">1</span></li>
+                <li data-k="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>Audit</li>
+              </ul>
+            </div>
+            <div class="stage" id="c-stage"></div>
+          </div>
+        </div>
+        <div class="picks" role="tablist" aria-label="What the panel does">
+          <button class="pick" role="tab" type="button" data-scene="deploy" aria-selected="true"><b>Deploy</b><span>Pick what CI built</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="explain" aria-selected="false"><b>Explain a failure</b><span>Cause, fix, command</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="recover" aria-selected="false"><b>Alert → roll back</b><span>Notified, then fixed</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="logs" aria-selected="false"><b>Logs</b><span>Every host, one timeline</span><i></i></button>
+        </div>
+      </div>
+    </div>
+    <div class="pulse" aria-hidden="true"><div class="pulse-track" id="pulse"></div></div>
+  </div>
+
+  <main id="main">
+    <section class="block" id="loop">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">The loop</p>
+          <h2 class="title">From release to recovery, in one place.</h2>
+          <p class="intro">Kamal is very good at getting a container onto a server. What happens next — is it healthy, what is it logging, who hears about it when it breaks, how do we get back — usually lives in someone's terminal history. The panel closes that loop.</p>
+        </div>
+        <ol class="loop">
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg></span>
+            <h3>Release</h3>
+            <p>Pick a commit or tag. See its CI status, whether the image is in the registry and what changed since the live version.</p>
+            <button type="button" data-play="deploy">Play in the demo ↑</button>
+          </li>
+          <li class="reveal" style="--d:.08s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+            <h3>Observe</h3>
+            <p>Every app on every host: running version, health, the last 40 rounds, CPU and memory, logs merged across hosts.</p>
+            <button type="button" data-play="logs">Play in the demo ↑</button>
+          </li>
+          <li class="reveal" style="--d:.16s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+            <h3>Alert</h3>
+            <p>Rules for unhealthy, unreachable, drift, resources, log keywords and failed deploys — to email, Slack, Feishu or a webhook.</p>
+            <button type="button" data-play="recover">Play in the demo ↑</button>
+          </li>
+          <li class="reveal" style="--d:.24s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg></span>
+            <h3>Recover</h3>
+            <p>Roll back to a version whose container is still on every host, restart, or switch on maintenance. When a button can't be used, it says why.</p>
+            <button type="button" data-play="explain">Play in the demo ↑</button>
+          </li>
+        </ol>
+        <p class="loop-back reveal">…and the next release starts from a history that already knows what happened.</p>
+      </div>
+    </section>
+
+    <section class="block" id="why">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">With and without</p>
+          <h2 class="title">Same Kamal. Fewer terminals.</h2>
+          <p class="intro">Everything below can be done with the CLI alone. The question is who has to do it, from which laptop, and whether anyone notices at 3 a.m.</p>
+        </div>
+        <div class="reveal">
+          <div class="versus-switch" role="group" aria-label="Compare">
+            <button type="button" data-mode="cli" aria-pressed="false">Only the kamal CLI</button>
+            <button type="button" data-mode="panel" aria-pressed="true">With kamal-panel</button>
+          </div>
+          <ul class="versus" id="versus" data-mode="panel">
+            <li><span class="q">Is anything broken right now?</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">SSH into each host, run <code>docker ps</code>, compare versions by eye.</span><span class="panel">The overview: one card per app, coloured by state, with the last 40 collection rounds as a heartbeat.</span></span></li>
+            <li><span class="q">Ship the build CI just pushed</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Someone with the repo, the secrets and Kamal installed runs <code>kamal deploy</code> from their laptop.</span><span class="panel">Pick the commit, see CI status and whether the image exists, confirm. The panel runs <code>kamal deploy --skip-push --version</code>.</span></span></li>
+            <li><span class="q">The deploy failed — why?</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Scroll back through the output and work it out.</span><span class="panel">The panel reads the output and names the likely cause, a fix, and a command you can copy. <span class="new">NEW</span></span></span></li>
+            <li><span class="q">Find the error across two hosts</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Two terminals of <code>kamal app logs</code>, grep in each, line them up by timestamp.</span><span class="panel">One merged timeline. Filter by role, host, version, time range and keyword; follow it live.</span></span></li>
+            <li><span class="q">Know before your users do</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Nothing tells you, unless you wire up something else.</span><span class="panel">Alert rules for health, reachability, version drift, CPU, memory, disk, log keywords and failed deploys — and a recovery message when it clears.</span></span></li>
+            <li><span class="q">Let a teammate restart one app</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Hand over SSH access and the secrets file.</span><span class="panel">Give them the developer role on that app. Disruptive actions ask for the app's name to be typed, and every action is audited.</span></span></li>
+            <li><span class="q">Who deployed what, and when?</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">Ask in chat.</span><span class="panel">One history for panel deploys, hook reports and deploys inferred from observation — failures included.</span></span></li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <section id="overview">
+    <section class="block" id="principles">
       <div class="wrap">
-        <figure class="shot">
-          <picture>
-            <source srcset="assets/screenshots/overview-dark.png" media="(prefers-color-scheme: dark)">
-            <img src="assets/screenshots/overview-light.png" width="1440" height="900" alt="The overview: a status summary strip (six apps — one version mismatch, one unhealthy, two unreachable or stale, one OK, one not collected yet, three alerts firing) above one card per app, each with its running version, host count, CPU and memory, a 40-round status heartbeat and quick actions.">
-          </picture>
-        </figure>
-      </div>
-    </section>
-
-    <section id="what">
-      <div class="wrap">
-        <h2>What it is, and what it isn't</h2>
-        <div class="compare">
-          <div>
-            <h3>It is</h3>
-            <ul>
-              <li>One place to see the state of every Kamal 2 app on every host, with logs, metrics and alerts next to it.</li>
-              <li>A way to deploy a version CI already pushed (<code>kamal deploy --skip-push --version</code>), and to restart, stop, start, roll back or put an app in maintenance.</li>
-              <li>Self-hosted: one container, SQLite, no Redis, no Postgres.</li>
-            </ul>
-          </div>
-          <div>
-            <h3>It isn't</h3>
-            <ul>
-              <li>A replacement for Kamal — every action runs the real <code>kamal</code> CLI.</li>
-              <li>A build system or CI — images are still built and pushed by your pipeline, and nothing deploys on its own.</li>
-              <li>A remote shell — there is no <code>exec</code> and no free-text command, only a fixed set of actions.</li>
-              <li>A log or metrics store — logs are read live from <code>docker logs</code>; collected data is kept for 7 days.</li>
-            </ul>
-          </div>
+        <div class="section-head reveal">
+          <p class="kicker">Built this way on purpose</p>
+          <h2 class="title">A panel you can walk away from.</h2>
+          <p class="intro">It adds a screen, not a dependency. Your deploys still belong to Kamal, and your data stays on your machine.</p>
         </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <div class="wrap">
-        <h2>Built for the moment something breaks</h2>
-        <div class="showcase">
-          <div class="showcase-row">
-            <div>
-              <h3>See what broke, and since when</h3>
-              <p>Version drift, unhealthy containers and unreachable hosts each get their own colour. The heartbeat under every app shows the last 40 collection rounds, so you can tell a blip from an outage.</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="assets/screenshots/detail-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="assets/screenshots/detail-light.png" width="1440" height="900" loading="lazy" alt="The demo-shop app page: running version, destination and host count, a heartbeat with two failed rounds out of 40, the deploy, restart, logs and actions buttons, and a host status table for two hosts running web and worker.">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>Deploy what CI built</h3>
-              <p>Connect GitHub or GitLab (self-hosted included) and pick a commit or tag. The panel shows its author, CI status and whether the image is already in the registry, lists the commits between the live version and the target, then runs <code>kamal deploy --skip-push</code>. Panel deploys, hook reports and inferred deploys share one history.</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="assets/screenshots/deploys-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="assets/screenshots/deploys-light.png" width="1440" height="900" loading="lazy" alt="The deploys page: recent deploys and rollbacks across all apps, each with its version, source (panel deploy, reported by hook, or inferred by panel), who ran it and the result.">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>Logs from every host in one timeline</h3>
-              <p>Pick an app, a source (all roles, one role, an accessory or kamal-proxy), a host, a time range and a keyword. The panel runs <code>docker logs</code> on each host at once and merges the lines. Follow mode keeps tailing, and stopped containers of older versions stay readable until they are pruned.</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="assets/screenshots/logs-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="assets/screenshots/logs-light.png" width="1440" height="900" loading="lazy" alt="The logs page: a query form (app, source, host, version, time range, lines per host, keyword) above a merged timeline of web and worker log lines, with a warning about a slow query highlighted.">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>Alerts that resolve themselves</h3>
-              <p>Rules watch for unhealthy containers, unreachable hosts, version drift, failed deploys or actions, a keyword in the logs, and container or host CPU, memory and disk. An alert fires once its condition holds long enough, notifies a webhook, Feishu, Slack or email, and sends a recovery when it clears.</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="assets/screenshots/alerts-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="assets/screenshots/alerts-light.png" width="1440" height="900" loading="lazy" alt="The alerts page: three firing alerts (an unhealthy app, a failed deploy, high container memory) above a history of resolved and firing alerts with their messages and durations.">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>CPU and memory, per container and per host</h3>
-              <p>Once a minute the panel records <code>docker stats</code> for the app's containers and load, CPU, memory and disk for each host. The metrics tab charts the last hour up to the last 7 days; the overview cards show the current CPU and memory.</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="assets/screenshots/metrics-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="assets/screenshots/metrics-light.png" width="1440" height="900" loading="lazy" alt="The metrics tab of demo-shop over six hours: container CPU and memory charts with memory limits, and per-host charts of CPU, memory and disk use and load.">
-              </picture>
-            </figure>
-          </div>
-        </div>
-        <ul class="grid">
-          <li class="card"><h3>Actions up front</h3><p>Restart (all hosts or one), stop, start, maintenance and live, rollback, accessory restart and reboot, proxy restart, prune, force unlock. When an action is unavailable, the button says why.</p></li>
-          <li class="card"><h3>Safe by construction</h3><p>A closed action set run through the <code>kamal</code> CLI, Kamal's deploy lock respected, typed-name confirmation for anything disruptive, and every action audited before it runs.</p></li>
-          <li class="card"><h3>Three roles</h3><p>admin, developer and ops. Developers deploy and act only on the apps they belong to; ops read everything and can view logs.</p></li>
-          <li class="card"><h3>Write-only credentials</h3><p>SSH keys, registry passwords, Git tokens and webhook URLs are encrypted at rest and never shown again after saving.</p></li>
-          <li class="card"><h3>Seven days of history</h3><p>Status snapshots, metrics and resolved alerts are pruned after 7 days. The audit log and deploy history are kept.</p></li>
-          <li class="card"><h3>English and 中文</h3><p>The whole interface in English and Simplified Chinese. Each person picks theirs from the account menu.</p></li>
+        <ul class="principles">
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v7H3V3h7"/></svg></span>
+            <h3>No lock-in</h3>
+            <p>Built on Kamal, not around it. Your <code>deploy.yml</code>, hooks and <code>kamal</code> commands keep working exactly as before. Remove the panel and nothing changes.</p>
+          </li>
+          <li class="reveal" style="--d:.06s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></svg></span>
+            <h3>Your data stays yours</h3>
+            <p>Self-hosted. SSH keys, history and the audit log live on a machine you run. The only outbound calls go to your Git host, your registry and the channels you add.</p>
+          </li>
+          <li class="reveal" style="--d:.12s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
+            <h3>One container</h3>
+            <p>SQLite and an in-process job queue: no Redis, no Postgres, no agent on your hosts. Images for amd64 and arm64 on ghcr.io.</p>
+          </li>
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span>
+            <h3>Never touches source</h3>
+            <p>No checkout, no build step. It deploys images your CI already pushed, with <code>--skip-push</code>. Git tokens are read-only.</p>
+          </li>
+          <li class="reveal" style="--d:.06s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <h3>A closed set of actions</h3>
+            <p>No <code>exec</code>, no free-text command. Each action is audited before it runs, Kamal's deploy lock is respected, and an app runs one operation at a time.</p>
+          </li>
+          <li class="reveal" style="--d:.12s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>
+            <h3>Running in two minutes</h3>
+            <p>The first start generates its own keys and prints a one-time link to create the first admin in the browser. <code>/health</code> tells your monitor if its jobs stall.</p>
+          </li>
         </ul>
       </div>
     </section>
 
-    <section id="security" class="security">
+    <section class="block" id="tour">
       <div class="wrap">
-        <h2>Treat it like an SSH key</h2>
-        <ol>
-          <li><strong>The panel is as secure as the servers it manages.</strong> Anyone who can reach it and read its database can act on your infrastructure — and now deploy to it too.</li>
-          <li><strong>Adding an app runs code.</strong> Parsing <code>deploy.yml</code> evaluates ERB, just as Kamal does. Only trusted admins should add apps.</li>
-          <li><strong>It talks to the outside world.</strong> Git provider APIs, your image registry and notification webhooks. Only admins manage those credentials; a Git token is re-entered whenever its API address changes, and a registry password is only sent to the server it was registered for.</li>
-          <li><strong>Keys are write-only.</strong> Stored with Active Record encryption; the UI shows a fingerprint or the last few characters, never the secret.</li>
+        <div class="section-head reveal">
+          <p class="kicker">A look inside</p>
+          <h2 class="title">Built for the moment something breaks.</h2>
+        </div>
+        <div class="gallery reveal" id="gallery" data-base="assets/screenshots/" data-lang="en">
+          <div class="gallery-bar">
+            <div class="tabs" role="tablist" aria-label="Screens">
+              <button type="button" role="tab" data-shot="overview" aria-selected="true">Overview</button>
+              <button type="button" role="tab" data-shot="detail" aria-selected="false">App page</button>
+              <button type="button" role="tab" data-shot="deploys" aria-selected="false">Deploys</button>
+              <button type="button" role="tab" data-shot="logs" aria-selected="false">Logs</button>
+              <button type="button" role="tab" data-shot="metrics" aria-selected="false">Metrics</button>
+              <button type="button" role="tab" data-shot="alerts" aria-selected="false">Alerts</button>
+            </div>
+            <div class="toggles">
+              <div class="seg" role="group" aria-label="Theme"><button type="button" data-theme="light" aria-pressed="false">Light</button><button type="button" data-theme="dark" aria-pressed="false">Dark</button></div>
+              <div class="seg" role="group" aria-label="Interface language"><button type="button" data-ui="en" aria-pressed="true">EN</button><button type="button" data-ui="zh" aria-pressed="false">中文</button></div>
+            </div>
+          </div>
+          <figure class="frame">
+            <div class="frame-bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><span id="g-path">panel.example.com/</span></div>
+            <picture>
+              <source id="g-src" srcset="assets/screenshots/overview-dark.png" media="(prefers-color-scheme: dark)">
+              <img id="g-img" src="assets/screenshots/overview-light.png" width="1440" height="900" alt="The overview: a status summary strip above one card per app, each with its running version, host count, CPU and memory, a 40-round heartbeat and quick actions.">
+            </picture>
+          </figure>
+          <div class="caption" data-cap="overview" data-path="" data-alt="The overview: a status summary strip above one card per app, each with its running version, host count, CPU and memory, a 40-round heartbeat and quick actions.">
+            <h3>Is anything broken?</h3>
+            <p>Version drift, unhealthy containers and unreachable hosts each get their own colour. The heartbeat under every app shows the last 40 collection rounds, so you can tell a blip from an outage.</p>
+          </div>
+          <div class="caption" data-cap="detail" data-path="apps/demo-shop" data-alt="An app page: running version, destination, host count, a heartbeat with two failed rounds, deploy, restart, logs and actions buttons, and a host status table." hidden>
+            <h3>One app, every host</h3>
+            <p>Running version per role and host, the domains it serves, firing alerts and recent deploys — with the actions right there: deploy, restart, logs, rollback, maintenance.</p>
+          </div>
+          <div class="caption" data-cap="deploys" data-path="deploys" data-alt="The deploys page: recent deploys and rollbacks across all apps, each with version, source, who ran it and the result." hidden>
+            <h3>One deploy history</h3>
+            <p>Deploys from the panel, deploys reported by Kamal hooks from CI or a laptop, and deploys the panel inferred from observation — failures included, with the output a click away.</p>
+          </div>
+          <div class="caption" data-cap="logs" data-path="logs" data-alt="The logs page: a query form above a merged timeline of web and worker log lines from two hosts, with a slow-query warning highlighted." hidden>
+            <h3>Logs from every host</h3>
+            <p>Pick a role, an accessory or kamal-proxy, a host, a version and a time range. The panel runs <code>docker logs</code> on each host at once and merges the lines. Follow mode keeps tailing.</p>
+          </div>
+          <div class="caption" data-cap="metrics" data-path="apps/demo-shop/metrics" data-alt="The metrics tab: container CPU and memory charts with limits, and per-host CPU, memory, disk and load." hidden>
+            <h3>CPU, memory, disk</h3>
+            <p>Once a minute the panel records <code>docker stats</code> for the app's containers, and load, CPU, memory and disk for each host. Charts from the last hour to the last 7 days.</p>
+          </div>
+          <div class="caption" data-cap="alerts" data-path="alerts" data-alt="The alerts page: three firing alerts above a history of resolved and firing alerts with their durations." hidden>
+            <h3>Alerts that resolve themselves</h3>
+            <p>An alert fires once its condition has held long enough, notifies its channels, and sends a recovery when it clears. Firing alerts also show on the app they belong to.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="wrap">
+        <div class="scene">
+          <div class="reveal">
+            <p class="kicker">Alerts <span class="new">NEW</span></p>
+            <h3 class="display">Speaks up once. And again when it's over.</h3>
+            <p>A notification goes out when a check flips from passing to failing, and a recovery when it flips back — not on every round in between. Planned work goes in a maintenance window, and alerts inside it stay quiet.</p>
+            <ul class="ticks">
+              <li>Conditions must hold for a set time before firing</li>
+              <li>Silence one app, or every app, for a while; maintenance mode silences on its own</li>
+              <li>Certificate expiry warnings before a domain goes dark</li>
+            </ul>
+          </div>
+          <div class="widget reveal" id="timeline" style="--d:.1s">
+            <div class="widget-head"><span><b>demo-api</b> · container healthy</span><span class="tag mute" id="tl-state">OK</span></div>
+            <div class="widget-body">
+              <div class="tl-grid" id="tl-grid" style="--n:16"></div>
+              <div class="tl-axis"><span>09:00</span><span>09:40</span><span>10:20</span></div>
+              <div class="tl-controls">
+                <button class="wbtn go" type="button" id="tl-play">▶ Play</button>
+                <input type="range" id="tl-range" min="0" max="15" value="15" aria-label="Time">
+              </div>
+              <ul class="tl-feed" id="tl-feed" aria-live="polite"></ul>
+              <div class="tl-legend"><span><i class="ok"></i>passing</span><span><i class="bad"></i>failing</span><span><i class="quiet"></i>maintenance window</span><span><i class="bell"></i>notification sent</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="scene flip">
+          <div class="reveal">
+            <p class="kicker">Destinations <span class="new">NEW</span></p>
+            <h3 class="display">Verified on staging? Promote the same image.</h3>
+            <p>Kamal destinations such as <code>staging</code> and <code>production</code> show up side by side. Once a version looks right on one, promote it to the next: the panel deploys that exact image with <code>--skip-push</code>, so what you tested is what goes out.</p>
+            <ul class="ticks">
+              <li>No rebuild, no second CI run</li>
+              <li>Same confirm page, lock and audit as any deploy</li>
+            </ul>
+          </div>
+          <div class="widget reveal" id="promote" style="--d:.1s">
+            <div class="widget-head"><span><b>demo-shop</b> · destinations</span><span class="tag mute">2 hosts each</span></div>
+            <div class="widget-body">
+              <div class="lanes">
+                <div class="lane"><h5>staging <span class="tag ok">healthy</span></h5><div class="ver"><b>9f3c2a1</b><span>live</span></div><div class="row"><span>deployed 40 min ago</span></div></div>
+                <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+                <div class="lane"><h5>production <span class="tag ok" id="pr-tag">healthy</span></h5><div class="ver" id="pr-ver"><b>8e1d5b0</b><span>live</span></div><div class="row"><span id="pr-when">deployed 3 days ago</span></div></div>
+              </div>
+              <div class="promote-out"><div class="term" id="pr-term"><div class="dim"># production is 4 commits behind staging</div></div></div>
+              <div class="promote-foot"><span id="pr-hint">Try it: promote runs here, not on a server.</span><button class="wbtn go" type="button" id="pr-go">Promote 9f3c2a1 → production</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="everything">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">Everything in it</p>
+          <h2 class="title">The whole list.</h2>
+        </div>
+        <div class="index">
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview &amp; health</h3>
+            <ul>
+              <li>Status per app, role and host, every round</li>
+              <li>Version drift, unhealthy, unreachable, stale</li>
+              <li>40-round heartbeat; click into failed rounds</li>
+              <li>Domains from <code>proxy.hosts</code></li>
+              <li>A “needs attention” list across apps <span class="new">NEW</span></li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>Deploy &amp; roll back</h3>
+            <ul>
+              <li>Deploy a commit or tag with <code>kamal deploy --skip-push --version</code></li>
+              <li>CI status, image check, commits since live</li>
+              <li>Rollback only to versions still on every host</li>
+              <li>Deploy history from panel, hooks and observation</li>
+              <li>Failure explained, with a fix to copy <span class="new">NEW</span></li>
+              <li>Promote a version between destinations <span class="new">NEW</span></li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Everyday actions</h3>
+            <ul>
+              <li>Restart all hosts or one; stop and start</li>
+              <li>Maintenance mode and back to live</li>
+              <li>Accessory restart and reboot, proxy restart, prune</li>
+              <li>Force-unlock a stuck deploy lock</li>
+              <li>One operation per app at a time</li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 9v6M18 9a9 9 0 0 1-9 9"/></svg>Git</h3>
+            <ul>
+              <li>GitHub, GitLab, Gitee and self-hosted instances</li>
+              <li>Custom CA certificates for private instances</li>
+              <li>Read-only tokens, never shown again after saving</li>
+              <li>Full sha, short sha or tag as the image version</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>Logs &amp; metrics</h3>
+            <ul>
+              <li>Logs merged across hosts, follow mode, shareable URLs</li>
+              <li>Logs of older versions stay readable until pruned</li>
+              <li>Container and host CPU, memory, disk, load</li>
+              <li>Collected data kept 7 days by default, configurable</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Alerts</h3>
+            <ul>
+              <li>Unhealthy, unreachable, drift, CPU, memory, disk</li>
+              <li>Log keywords, failed deploys and failed actions</li>
+              <li>Email, Slack, Feishu and signed webhooks</li>
+              <li>Notify on flips, with recovery messages <span class="new">NEW</span></li>
+              <li>Maintenance windows and silences <span class="new">NEW</span></li>
+              <li>Certificate expiry <span class="new">NEW</span></li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>People &amp; audit</h3>
+            <ul>
+              <li>Three roles: admin, developer, ops</li>
+              <li>Developers act only on apps they belong to</li>
+              <li>Every action audited before it runs</li>
+              <li>English and 简体中文, chosen per person</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>Routine care <span class="new">NEW</span></h3>
+            <ul>
+              <li>Scheduled backups of accessory databases to S3-compatible storage</li>
+              <li>A Monday summary of deploys, alerts and backups</li>
+              <li>A public status page for the apps you choose</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>The panel itself</h3>
+            <ul>
+              <li>One container, SQLite, amd64 and arm64</li>
+              <li>Keys generated and first admin created on first run</li>
+              <li><code>/health</code> for external monitors; a banner if jobs stall</li>
+              <li>A notice when a newer panel is released <span class="new">NEW</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="index-note reveal">Items marked <span class="new">NEW</span> ship in the current release. Kamal 2 only. Designed for fleets of up to about 50 hosts — see the <a href="docs/#scale">scale notes</a>.</p>
+      </div>
+    </section>
+
+    <section class="block dark-block" id="security">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">Security</p>
+          <h2 class="title">Treat it like an SSH key.</h2>
+          <p class="intro">A panel that can deploy to your servers is as sensitive as the keys to them. Here are the trade-offs, stated up front.</p>
+        </div>
+        <ol class="rules">
+          <li class="reveal"><strong>As secure as the servers it manages.</strong><p>Anyone who can sign in with enough rights, or read its database, can act on your infrastructure. Put it behind your usual access controls.</p></li>
+          <li class="reveal" style="--d:.06s"><strong>Adding an app runs code.</strong><p>Parsing <code>deploy.yml</code> evaluates ERB, as Kamal does. It runs in an isolated, time-limited process, but only trusted admins should add apps.</p></li>
+          <li class="reveal"><strong>Secrets are write-only.</strong><p>SSH keys, registry passwords, Git tokens and webhook URLs are encrypted at rest. The interface shows a fingerprint or the last few characters, never the secret.</p></li>
+          <li class="reveal" style="--d:.06s"><strong>No remote shell, by design.</strong><p>There is no <code>exec</code> and no free-text command — only a fixed set of actions, each recorded in an audit log that can't be edited or deleted.</p></li>
         </ol>
-        <a href="docs/#security">Read the full security notes</a>
+        <a class="reveal" href="docs/#security">Read the full security notes →</a>
       </div>
     </section>
 
-    <section id="availability" class="availability">
-      <div class="wrap">
-        <p>Open source under the <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT license</a>. Free to use, modify and self-host — star the repository to follow along.</p>
+    <section class="block" id="install">
+      <div class="wrap install">
+        <div class="reveal">
+          <p class="kicker">Install</p>
+          <h2 class="title">Up in two commands.</h2>
+          <p class="intro">Try it locally with Docker, then deploy it with Kamal like any other app.</p>
+          <ul class="req">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Apps deployed with Kamal 2</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>SSH from the panel to your hosts, with the key Kamal uses</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>One machine with Docker for the panel itself</span></li>
+          </ul>
+        </div>
+        <div class="install-panel reveal" style="--d:.1s">
+          <div class="tabs" role="tablist" aria-label="Install method">
+            <button type="button" role="tab" aria-selected="true" aria-controls="inst-try" id="tab-try">Try it with Docker</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="inst-kamal" id="tab-kamal">Deploy with Kamal</button>
+          </div>
+          <ol class="steps" id="inst-try" role="tabpanel" aria-labelledby="tab-try">
+            <li><div><p>Start the prebuilt image. Keys are generated on first start and kept in the volume.</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-try1" data-done="Copied" data-fail="Press ⌘C">Copy</button></div><pre id="c-try1">docker run -d --name kamal-panel -p 8080:80 \
+  -v kamal_panel_storage:/rails/storage \
+  ghcr.io/wenlingang/kamal-panel:latest</pre></div></div></li>
+            <li><div><p>Find the one-time setup link, open it with <code>http://localhost:8080</code> as the address, and create the first admin.</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-try2" data-done="Copied" data-fail="Press ⌘C">Copy</button></div><pre id="c-try2">docker logs kamal-panel 2>&amp;1 | grep '\[setup\]'</pre></div></div></li>
+            <li><div><p>Add an app: paste its <code>deploy.yml</code> and the SSH key Kamal uses. Its status shows up within a minute.</p></div></li>
+          </ol>
+          <ol class="steps" id="inst-kamal" role="tabpanel" aria-labelledby="tab-kamal" hidden>
+            <li><div><p>Get the repository, then set <code>image</code>, <code>servers.web</code> and <code>proxy.host</code> in <code>config/deploy.yml</code>.</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k1" data-done="Copied" data-fail="Press ⌘C">Copy</button></div><pre id="c-k1">git clone https://github.com/wenlingang/kamal-panel.git
+cd kamal-panel</pre></div></div></li>
+            <li><div><p>Generate the encryption keys once, keep them somewhere safe, and deploy.</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k2" data-done="Copied" data-fail="Press ⌘C">Copy</button></div><pre id="c-k2">bin/rails db:encryption:init   <span class="c"># keep these keys safe</span>
+export KAMAL_REGISTRY_USERNAME=... KAMAL_REGISTRY_PASSWORD=...
+export AR_ENCRYPTION_PRIMARY_KEY=... \
+  AR_ENCRYPTION_DETERMINISTIC_KEY=... \
+  AR_ENCRYPTION_KEY_DERIVATION_SALT=...
+bin/kamal setup                <span class="c"># later: bin/kamal deploy</span></pre></div></div></li>
+            <li><div><p>Create the first admin from the one-time link in the logs.</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k3" data-done="Copied" data-fail="Press ⌘C">Copy</button></div><pre id="c-k3">bin/kamal app logs | grep '\[setup\]'</pre></div></div></li>
+          </ol>
+        </div>
       </div>
     </section>
 
+    <section class="block closing">
+      <div class="wrap reveal">
+        <h2 class="title">Keep Kamal. Add a place to watch it.</h2>
+        <p>Free and open source under the MIT license. Read the docs for the details, or star the repository to follow along.</p>
+        <div class="actions">
+          <a class="btn" href="docs/">Read the docs</a>
+          <a class="btn ghost" href="https://github.com/wenlingang/kamal-panel">Star on GitHub</a>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap">
-      <span>kamal-panel</span>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="https://kamal-deploy.org/">Kamal</a>
-      <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT License</a>
+      <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="24" height="24">kamal-panel</a>
+      <nav aria-label="Footer">
+        <a href="docs/">Docs</a>
+        <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+        <a href="https://kamal-deploy.org/">Kamal</a>
+        <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT License</a>
+        <a href="zh-CN/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
     </div>
   </footer>
 </body>

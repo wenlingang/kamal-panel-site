@@ -8,23 +8,41 @@
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="zh-CN" href="../zh-CN/docs/">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="../assets/tokens.css">
   <link rel="stylesheet" href="../assets/site.css">
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="../assets/site.js" defer></script>
 </head>
 <body>
-  <header class="site-nav">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav">
     <div class="wrap">
-      <a class="brand" href="../"><img src="../assets/icon.svg" alt="">kamal-panel</a>
+      <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="30" height="30">kamal-panel</a>
+      <a class="opt" href="../#why">Why</a>
+      <a class="opt" href="../#features">Features</a>
+      <a class="opt" href="../#install">Install</a>
       <a href="./" aria-current="page">Docs</a>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="../zh-CN/docs/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      <a class="gh" href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+      <a class="lang" href="../zh-CN/docs/" hreflang="zh-CN" lang="zh-CN">中文</a>
     </div>
   </header>
+  <div class="docs-head">
+    <div class="wrap">
+      <h1 class="display">Documentation</h1>
+      <p>A lightweight ops platform for <a href="https://kamal-deploy.org/">Kamal</a> 2 deployments: an overview that answers "is anything broken?" in a few seconds, centralized logs across hosts, deploying a version CI already built, everyday actions (restart, stop/start, maintenance, rollback…), alert rules with notifications, and per-minute resource metrics — without you having to SSH into every box.</p>
+      <p>kamal-panel does <strong>not</strong> replace Kamal. It reads the state Kamal already produces (<code>docker ps</code>, <code>kamal-proxy list --json</code>, <code>docker stats</code>, <code>docker logs</code>) over SSH, and every change it makes runs the real <code>kamal</code> CLI. Images are still built and pushed by your CI.</p>
+      <p>Start with the <a href="#quick-start">quick start</a>, read the <a href="#security">security posture</a> before deploying anywhere, and see <a href="#new">what is new</a>.</p>
+    </div>
+  </div>
 
-  <main class="docs wrap">
+  <main class="docs wrap" id="main">
     <nav class="toc" aria-label="On this page">
       <p>On this page</p>
       <ol>
+          <li><a href="#quick-start">Quick start</a></li>
           <li><a href="#security">Security posture</a></li>
           <li><a href="#deploy">Deploying the panel</a></li>
           <li><a href="#roles">Roles</a></li>
@@ -34,16 +52,28 @@
           <li><a href="#logs">Logs</a></li>
           <li><a href="#alerts">Alerts and notifications</a></li>
           <li><a href="#metrics">Resource metrics</a></li>
+          <li><a href="#collection">Collection settings</a></li>
           <li><a href="#retention">Data retention</a></li>
+          <li><a href="#new">New in this release</a></li>
           <li><a href="#not-doing">What it deliberately does not do</a></li>
           <li><a href="#scale">Scale ceiling</a></li>
           <li><a href="#development">Development</a></li>
       </ol>
     </nav>
     <article class="prose">
-      <h1>Documentation</h1>
-<p>A lightweight ops platform for <a href="https://kamal-deploy.org/">Kamal</a> 2 deployments: an overview that answers "is anything broken?" in a few seconds, centralized logs across hosts, deploying a version CI already built, everyday actions (restart, stop/start, maintenance, rollback…), alert rules with notifications, and per-minute resource metrics — without you having to SSH into every box.</p>
-<p>kamal-panel does <strong>not</strong> replace Kamal. It reads the state Kamal already produces (<code>docker ps</code>, <code>kamal-proxy list --json</code>, <code>docker stats</code>, <code>docker logs</code>) over SSH, and every change it makes runs the real <code>kamal</code> CLI. Images are still built and pushed by your CI.</p>
+<section><h2 id="quick-start">Quick start</h2>
+<p>Try the panel with the prebuilt image — no build, and no secrets to prepare:</p>
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">docker</span> run <span class="at">-d</span> <span class="at">--name</span> kamal-panel <span class="at">-p</span> 8080:80 <span class="dt">\</span>
+  <span class="at">-v</span> kamal_panel_storage:/rails/storage <span class="dt">\</span>
+  ghcr.io/wenlingang/kamal-panel:latest
+<span class="ex">docker</span> logs kamal-panel 2<span class="op">&gt;&amp;</span>1 <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span>   <span class="co"># one-time link for the first admin</span></code></pre></div>
+<p>Open the link from the log (with <code>http://localhost:8080</code> as the address), create the first admin, and add an application by pasting its <code>deploy.yml</code> and the SSH private key Kamal uses. Images are published for <code>linux/amd64</code> and <code>linux/arm64</code>.</p>
+<ul>
+<li><strong>Keys on first start.</strong> When <code>SECRET_KEY_BASE</code> and the three <code>AR_ENCRYPTION_*</code> values are not provided as environment variables, the first start generates them and stores them in <code>storage/panel_secrets.yml</code> on the volume. That file sits next to the database, so whoever has the volume can decrypt the stored SSH keys. Before real use, move the values into environment variables and delete the file.</li>
+<li><strong>Health checks.</strong> <code>GET /health</code> reports whether the panel's background jobs (status collection, metrics, alert evaluation) are still running and returns 503 when they stall, so an external monitor can watch the panel itself. <code>/up</code> only says the process is alive. When jobs stall, signed-in users also see a banner at the top of every page.</li>
+</ul>
+<p>To run it for real, deploy it with Kamal: see <a href="#deploy">Deploying the panel</a>.</p>
+</section>
 <section><h2 id="security">Security posture</h2>
 <blockquote>
 <p><strong>The panel's security level equals the security level of every server it manages.</strong> Anyone who can reach the panel and read its database can, transitively, act on your infrastructure — including deploying to it. Treat it with the same care as an SSH private key.</p>
@@ -88,7 +118,9 @@
 </ul>
 <p><code>.kamal/hooks/pre-deploy</code> and <code>post-deploy</code> in this repo are the deploy-reporting snippets from <a href="#deploy-reporting">Deploy reporting</a>, in reusable form: they read <code>PANEL_URL</code> and <code>PANEL_TOKEN</code> from the environment and exit quietly when those are unset, so a repo that hasn't been wired to a panel doesn't fire requests at nothing on every deploy.</p>
 <h3 id="first-admin">The first admin account</h3>
-<p>There is no default password, ever — a panel that ships with a known credential is worse than one with no auth, because it looks protected. The first <code>admin</code> account is instead created from environment variables at seed time:</p>
+<p>There is no default password, ever — a panel that ships with a known credential is worse than one with no auth, because it looks protected. While no user exists, the panel logs a <strong>one-time setup link</strong> on boot; open it and create the first <code>admin</code> in the browser:</p>
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">bin/kamal</span> app logs <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span></code></pre></div>
+<p>Alternatively, create it from environment variables at seed time, as before:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_EMAIL</span><span class="op">=</span>you@example.com <span class="dt">\</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>a <span class="ex">strong,</span> unique password<span class="op">&gt;</span> <span class="dt">\</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bin/rails db:seed</span></code></pre></div>
@@ -164,7 +196,8 @@
 </ol>
 </section>
 <section><h2 id="git">Git integration</h2>
-<p>A Git connection is an admin-managed, read-only API token for one GitHub or GitLab instance (self-hosted GitLab included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. A "check" button calls the provider with the token and tells you whose it is.</p>
+<p>A Git connection is an admin-managed, read-only API token for one GitHub, GitLab or Gitee instance (self-hosted instances included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. A "check" button calls the provider with the token and tells you whose it is.</p>
+<p>A self-hosted instance that uses a self-signed or company CA certificate can be given that CA (PEM, several allowed); it is trusted for that connection only. Changing the API address or the CA requires typing the token again, so a stored token is never sent under new trust settings.</p>
 <p>On an application, an admin picks the connection, the repository (<code>owner/repo</code> on GitHub, the full project path on GitLab), an optional branch, and the <strong>image version format</strong> CI tags images with — the full commit sha (Kamal's default), the short sha, or a Git tag. The panel passes that value to Kamal as <code>--version</code>.</p>
 <p>With a connection the panel shows commits, authors, CI status, image readiness and the changes between the live and target versions, and links versions in the deploy history to their commits. All of it is optional and degrades quietly: a provider outage turns the version list into "type a version"; it doesn't break the tab. Responses are cached briefly, so a page reload doesn't spend the token's quota twice. See <a href="#outbound">What the panel connects to</a> for how the token is protected.</p>
 </section>
@@ -207,9 +240,39 @@
 <p>Once a minute, for every application with an SSH key, the panel runs one command per host that prints <code>docker stats --no-stream</code> and the host's <code>/proc/loadavg</code>, <code>nproc</code>, <code>/proc/meminfo</code>, <code>/proc/stat</code> and <code>df</code> of <code>/</code>. It keeps the app's own containers (by Kamal's naming: roles, accessories, plus the host's kamal-proxy) and the host figures, stored per app.</p>
 <p>An app's <strong>Metrics</strong> tab charts container CPU and memory (with memory limits, where set) and each host's CPU, memory, disk and load over the last hour, 6 hours, 24 hours or 7 days, plus a table of the latest sample. Overview cards show the current CPU and memory. Container CPU is docker's own figure, where 100% is one full core. kamal-proxy is shared by every app on a host, so it is shown but left out of an app's totals and alerts. A host that can't be reached records nothing — a gap in the chart says "no data" more honestly than a zero.</p>
 </section>
+<section><h2 id="collection">Collection settings</h2>
+<p>How hard the panel probes your hosts is set by whoever deploys it, because the panel usually shares hosts with production apps and only you know their headroom. The built-in defaults live in <code>config/collection.yml</code>; override them, later wins, with:</p>
+<ol>
+<li>an override file of the same shape (partial is fine): <code>$COLLECTION_CONFIG</code>, or <code>storage/collection.yml</code> on the panel's volume, editable without rebuilding the image;</li>
+<li>environment variables for the global values: <code>COLLECTION_&lt;SECTION&gt;_&lt;KEY&gt;</code>, e.g. <code>COLLECTION_STATUS_IDLE=120</code>, <code>COLLECTION_METRICS_CONTAINERS=false</code>, <code>COLLECTION_RETENTION_DAYS=3</code> (under <code>env.clear</code> in the panel's <code>deploy.yml</code>).</li>
+</ol>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Default</th><th>What it controls</th></tr></thead>
+<tbody>
+<tr><td><code>status.idle</code> / <code>viewing</code> / <code>burst</code></td><td>60 / 10 / 5 s</td><td>Status polls when nobody is looking, while someone has the app open, and for 90 seconds after a deploy or action.</td></tr>
+<tr><td><code>status.proxy</code></td><td>true</td><td>Read kamal-proxy's routing table on each poll.</td></tr>
+<tr><td><code>metrics.every</code></td><td>1 min</td><td>Minutes between resource samples (1–60). <code>metrics.containers: false</code> keeps only the cheap host figures.</td></tr>
+<tr><td><code>log_scan.enabled</code></td><td>true</td><td>Log-keyword alert rules.</td></tr>
+<tr><td><code>alerts.every</code></td><td>30 s</td><td>How often alert rules are evaluated.</td></tr>
+<tr><td><code>retention.days</code></td><td>7</td><td>How long collected data is kept (1–90).</td></tr>
+</tbody></table></div>
+<p>A <code>hosts:</code> block overrides <code>metrics</code>, <code>status.proxy</code> and <code>log_scan</code> per host, keyed exactly as written in the apps' <code>deploy.yml</code>. The file is read once at boot; restart the panel to apply a change. An out-of-range value or an unknown key stops the boot with a message naming it.</p>
+</section>
 <section><h2 id="retention">Data retention</h2>
-<p>Once a day the panel prunes what it collects: status snapshots (keeping the latest, and the latest reachable one, per host), container and host metrics, and resolved alerts are kept for <strong>7 days</strong> — as far back as any chart or history view looks. Pending and firing alerts are live state and are never pruned.</p>
+<p>Once a day the panel prunes what it collects: status snapshots (keeping the latest, and the latest reachable one, per host), kamal-proxy routes, container and host metrics, and resolved alerts are kept for <strong>7 days</strong> by default — as far back as any chart or history view looks. Set <code>retention.days</code> (1–90) in the <a href="#collection">collection settings</a> to keep more or less. Pending and firing alerts are live state and are never pruned.</p>
 <p>Not pruned, on purpose: the <strong>audit log</strong> (undeletable by design) and the <strong>deploy history</strong>, a small, permanent record of what was released when that rollbacks and post-mortems rely on. Logs aren't stored at all; they are read from <code>docker logs</code> on demand.</p>
+</section>
+<section><h2 id="new">New in this release</h2>
+<p>These ship together with the current release. Each is covered briefly here; the panel's own screens explain the settings.</p>
+<ul>
+<li><strong>Deploy failures explained.</strong> When a deploy fails, the panel reads its output and shows the likely cause, a suggested fix and a command you can copy — next to the raw output, which is still there.</li>
+<li><strong>Notifications on flips.</strong> A rule notifies when its result flips from passing to failing and sends a recovery when it flips back, instead of on every evaluation round.</li>
+<li><strong>Maintenance windows and silences.</strong> Silence one app, or every app, now or at a planned time, for a set length or until you end it. Alerts are still evaluated and shown; only notifications are held. Putting an app into maintenance mode from the panel silences it until it goes live again.</li>
+<li><strong>Certificate expiry alerts.</strong> Once an hour the panel reads the certificate of every HTTPS domain (<code>proxy.ssl</code>) of your apps; a “certificate expiring” rule fires a set number of days before expiry (14 by default).</li>
+<li><strong>Promote between destinations.</strong> Deploy the version running on one Kamal destination (say <code>staging</code>) to another (<code>production</code>) with <code>--skip-push</code>: the same image, no rebuild. It goes through the same confirm page, lock and audit as any deploy.</li>
+<li><strong>Accessory database backups.</strong> PostgreSQL, MySQL and MariaDB accessories are dumped inside their container over SSH, with the credentials already in its environment, gzipped and uploaded to S3-compatible storage (AWS S3, Cloudflare R2, MinIO, Aliyun OSS...) on a schedule, keeping as many copies as you choose. Download links last five minutes and are audited; the app page shows the command to restore. A “backup failed” alert rule is available.</li>
+<li><strong>A “needs attention” list</strong> on the overview for quieter problems (failing or overdue backups, certificates close to expiry, broken configs, channels that stopped delivering), a <strong>Monday summary</strong> to the notification channels that opt in, a <strong>public status page</strong> at <code>/status</code> for the apps you list (name and state only, never hosts or versions), and a notice to admins when a newer panel release is out (<code>PANEL_UPDATE_CHECK=false</code> turns the check off).</li>
+</ul>
 </section>
 <section><h2 id="not-doing">What it deliberately does not do</h2>
 <div class="table-wrap"><table>
@@ -226,7 +289,7 @@
 </tr>
 <tr>
 <td>Deploying on its own</td>
-<td>Every deploy is started by a person. No deploy on push, no promotion pipeline, no schedule.</td>
+<td>Every deploy is started by a person — promoting a version from one destination to the next included. No deploy on push, no schedule.</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / arbitrary remote shell</td>
@@ -258,7 +321,7 @@
 <section><h2 id="scale">Scale ceiling</h2>
 <p>This design targets <strong>up to ~50 hosts</strong>. Everything goes over SSH from one machine, fanned out per app per host:</p>
 <ul>
-<li><strong>Status polling</strong> — one <code>docker ps</code> round per configured host per app, every 60 seconds when nobody is looking, every 10 seconds while someone has the app open, and every 2 seconds for a short burst after an action.</li>
+<li><strong>Status polling</strong> — one <code>docker ps</code> round per configured host per app, every 60 seconds when nobody is looking, every 10 seconds while someone has the app open, and every 5 seconds for 90 seconds after a deploy or an action (defaults; see <a href="#collection">Collection settings</a>).</li>
 <li><strong>Metrics</strong> — one more SSH command per host per app every minute, whether or not anyone is looking, and <code>docker stats --no-stream</code> takes a second or two on each host. A host shared by several apps is visited once by each. A round that is still running when the next minute starts is dropped, not queued.</li>
 <li><strong>Log queries and log-keyword rules</strong> — one SSH session per host per query or scan.</li>
 </ul>
@@ -297,10 +360,14 @@
 
   <footer class="site-footer">
     <div class="wrap">
-      <span>kamal-panel</span>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="https://kamal-deploy.org/">Kamal</a>
-      <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT License</a>
+      <a class="brand" href="../"><img src="../assets/icon.svg" alt="" width="24" height="24">kamal-panel</a>
+      <nav aria-label="Footer">
+        <a href="../">Home</a>
+        <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+        <a href="https://kamal-deploy.org/">Kamal</a>
+        <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT License</a>
+        <a href="../zh-CN/docs/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
     </div>
   </footer>
 </body>

@@ -3,187 +3,489 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>kamal-panel — Kamal 2 的轻量运维平台</title>
-  <meta name="description" content="为 Kamal 2 应用提供状态总览、日志、发布 CI 已构建的版本、日常操作、告警与资源监控。自托管、单容器，通过 SSH 调用 Kamal 自己的命令。">
+  <title>kamal-panel — 给 Kamal 用户的自托管运维面板</title>
+  <meta name="description" content="选一个 CI 已构建好的版本发布、看清每台主机的状态、集中查日志、收到告警、一键回滚——一个建在 Kamal 2 之上的自托管面板。一个容器装好，通过 SSH 执行真正的 kamal 命令，不碰源码。">
   <meta property="og:title" content="kamal-panel">
-  <meta property="og:description" content="Kamal 2 的轻量运维平台：看状态、查日志、发版本、做操作、收告警、看资源。">
-  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-zh-light.png">
+  <meta property="og:description" content="建在 Kamal 2 之上的自托管运维面板：发布、状态、日志、指标、告警与回滚。">
+  <meta property="og:image" content="https://wenlingang.github.io/kamal-panel-site/assets/screenshots/overview-zh-dark.png">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="en" href="../">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap">
   <link rel="stylesheet" href="../assets/tokens.css">
   <link rel="stylesheet" href="../assets/site.css">
-  <script src="../assets/copy.js" defer></script>
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="../assets/site.js" defer></script>
 </head>
 <body>
-  <header class="site-nav">
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="nav">
     <div class="wrap">
-      <a class="brand" href="./"><img src="../assets/icon.svg" alt="">kamal-panel</a>
+      <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="30" height="30">kamal-panel</a>
+      <a class="opt" href="#why">为什么</a>
+      <a class="opt" href="#features">功能</a>
+      <a class="opt" href="#install">安装</a>
       <a href="docs/">文档</a>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="../" hreflang="en" lang="en">English</a>
+      <a class="gh" href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+      <a class="lang" href="../" hreflang="en" lang="en">English</a>
     </div>
   </header>
 
-  <main>
-    <section id="hero" class="hero">
-      <div class="wrap">
-        <h1>Kamal 2 的轻量运维平台。</h1>
-        <p class="lead">几秒钟看出哪个应用出了问题，跨主机查日志，发布 CI 已经构建好的版本，重启或回滚，出问题时收到告警。kamal-panel 通过 SSH 调用你现在就在用的 <code>kamal</code> 命令——它不取代 Kamal，也从不构建镜像。</p>
-        <p class="note">面板和你的应用一样用 Kamal 部署。密钥和第一个 admin 账号怎么准备，见安装说明。</p>
-        <div class="command">
-          <pre id="install-command">git clone https://github.com/wenlingang/kamal-panel.git && cd kamal-panel
-bin/rails db:encryption:init   # 妥善保管生成的密钥
-# 在 config/deploy.yml 里改好 image、servers.web、proxy.host
-bin/kamal setup</pre>
-          <button type="button" data-copy="install-command" data-label="复制" data-copied="已复制" data-failed="复制失败">复制</button>
+  <div class="hero-band">
+    <div class="wrap hero">
+      <div>
+        <p class="eyebrow"><span class="dot"></span>自托管 · 开源 · 面向 Kamal 2</p>
+        <h1 class="display">Kamal 负责发布，<br>面板<em>替你盯着。</em></h1>
+        <p class="lede">给已经在用 Kamal 部署的应用配一个网页面板：<strong>每台主机上的状态、一键发布 CI 构建好的镜像、日志、指标、告警与回滚。</strong>每个操作都通过 SSH 执行真正的 <code>kamal</code> 命令——哪天不用面板了，你的部署方式也不会有任何变化。</p>
+        <div class="cmd">
+          <div class="cmd-head"><span>马上试——不用构建，也不用准备密钥</span><button class="copy" type="button" data-copy="hero-cmd" data-done="已复制" data-fail="请手动复制">复制</button></div>
+          <pre id="hero-cmd">docker run -d --name kamal-panel -p 8080:80 \
+  -v kamal_panel_storage:/rails/storage \
+  ghcr.io/wenlingang/kamal-panel:latest
+docker logs kamal-panel 2>&amp;1 | grep '\[setup\]'</pre>
         </div>
         <div class="actions">
-          <a class="button primary" href="https://github.com/wenlingang/kamal-panel">在 GitHub 上查看</a>
-          <a class="button" href="docs/#deploy">安装说明</a>
+          <a class="btn" href="#install">安装指南
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn ghost" href="https://github.com/wenlingang/kamal-panel">在 GitHub 上查看</a>
+        </div>
+      </div>
+
+      <div class="demo">
+        <div class="console" aria-hidden="true">
+          <div class="console-bar">
+            <span class="lights"><i></i><i></i><i></i></span>
+            <span class="crumb"><b id="c-app">demo-shop</b><span>/</span><span id="c-page">发布</span><span class="tag info" id="c-dest">production</span></span>
+          </div>
+          <div class="console-body">
+            <div class="console-side">
+              <ul id="c-side">
+                <li data-k="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>总览</li>
+                <li data-k="deploys"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>发布</li>
+                <li data-k="logs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>日志</li>
+                <li data-k="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>告警<span class="n" id="c-badge">1</span></li>
+                <li data-k="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>审计</li>
+              </ul>
+            </div>
+            <div class="stage" id="c-stage"></div>
+          </div>
+        </div>
+        <div class="picks" role="tablist" aria-label="面板能做什么">
+          <button class="pick" role="tab" type="button" data-scene="deploy" aria-selected="true"><b>发布</b><span>选 CI 构建好的版本</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="explain" aria-selected="false"><b>解读失败</b><span>原因、修法、命令</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="recover" aria-selected="false"><b>告警 → 回滚</b><span>先收到通知，再修好</span><i></i></button>
+          <button class="pick" role="tab" type="button" data-scene="logs" aria-selected="false"><b>日志</b><span>所有主机一条时间线</span><i></i></button>
+        </div>
+      </div>
+    </div>
+    <div class="pulse" aria-hidden="true"><div class="pulse-track" id="pulse"></div></div>
+  </div>
+
+  <main id="main">
+    <section class="block" id="loop">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">闭环</p>
+          <h2 class="title">从发布到恢复，都在一个地方。</h2>
+          <p class="intro">Kamal 很擅长把容器放到服务器上。之后的事——它健康吗、在打什么日志、出问题时谁会知道、怎么退回去——往往只留在某个人的终端历史里。面板把这一圈补齐。</p>
+        </div>
+        <ol class="loop">
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg></span>
+            <h3>发布</h3>
+            <p>选一个提交或 tag，看到它的 CI 状态、镜像是否已在仓库里，以及和线上版本之间改了什么。</p>
+            <button type="button" data-play="deploy">在演示里播放 ↑</button>
+          </li>
+          <li class="reveal" style="--d:.08s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+            <h3>观测</h3>
+            <p>每个应用、每台主机：运行版本、健康状态、最近 40 轮采集、CPU 与内存，以及跨主机合并的日志。</p>
+            <button type="button" data-play="logs">在演示里播放 ↑</button>
+          </li>
+          <li class="reveal" style="--d:.16s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+            <h3>告警</h3>
+            <p>不健康、不可达、版本漂移、资源、日志关键词、部署失败都能设规则，发到邮件、Slack、飞书或 Webhook。</p>
+            <button type="button" data-play="recover">在演示里播放 ↑</button>
+          </li>
+          <li class="reveal" style="--d:.24s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg></span>
+            <h3>恢复</h3>
+            <p>回滚到每台主机上容器都还在的版本、重启，或者打开维护模式。按钮不能用时，会写明原因。</p>
+            <button type="button" data-play="explain">在演示里播放 ↑</button>
+          </li>
+        </ol>
+        <p class="loop-back reveal">……下一次发布，从一份已经记下前因后果的历史开始。</p>
+      </div>
+    </section>
+
+    <section class="block" id="why">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">有面板与没有面板</p>
+          <h2 class="title">还是那个 Kamal，少开几个终端。</h2>
+          <p class="intro">下面每件事只用命令行也做得到。区别在于得由谁来做、在谁的电脑上做，以及凌晨三点有没有人发现。</p>
+        </div>
+        <div class="reveal">
+          <div class="versus-switch" role="group" aria-label="对比">
+            <button type="button" data-mode="cli" aria-pressed="false">只用 kamal 命令行</button>
+            <button type="button" data-mode="panel" aria-pressed="true">加上 kamal-panel</button>
+          </div>
+          <ul class="versus" id="versus" data-mode="panel">
+            <li><span class="q">现在有没有哪里出问题？</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">逐台 SSH 上去跑 <code>docker ps</code>，用眼睛比对版本。</span><span class="panel">打开总览：每个应用一张卡片，按状态着色，下面是最近 40 轮采集的心跳条。</span></span></li>
+            <li><span class="q">把 CI 刚推上去的版本发出去</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">得有人在装了 Kamal、拿着仓库和密钥的电脑上跑 <code>kamal deploy</code>。</span><span class="panel">选中提交，看一眼 CI 状态和镜像是否存在，确认。面板执行 <code>kamal deploy --skip-push --version</code>。</span></span></li>
+            <li><span class="q">发布失败了，为什么？</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">往回翻输出，自己琢磨。</span><span class="panel">面板读完输出，给出可能的原因、修复建议和一条能直接复制的命令。<span class="new">新</span></span></span></li>
+            <li><span class="q">在两台主机上找一条报错</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">开两个终端跑 <code>kamal app logs</code>，各自 grep，再按时间戳对齐。</span><span class="panel">一条合并后的时间线，按角色、主机、版本、时间范围和关键词筛选，可以持续跟随。</span></span></li>
+            <li><span class="q">比用户先知道出事了</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">没人会告诉你，除非另外再接一套东西。</span><span class="panel">健康、可达、版本漂移、CPU、内存、磁盘、日志关键词、部署失败都能设告警，恢复时再发一条恢复通知。</span></span></li>
+            <li><span class="q">让同事重启某一个应用</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">把 SSH 权限和密钥文件交给他。</span><span class="panel">给他这个应用的 developer 角色。破坏性操作要输入应用名确认，每个操作都有审计记录。</span></span></li>
+            <li><span class="q">谁在什么时候发了什么版本？</span>
+              <span class="a"><i class="mark" aria-hidden="true"></i><span class="cli">去群里问。</span><span class="panel">面板发布、hook 上报和面板从观测中推断的发布汇成一份历史，失败的也在。</span></span></li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <section id="overview">
+    <section class="block" id="principles">
       <div class="wrap">
-        <figure class="shot">
-          <picture>
-            <source srcset="../assets/screenshots/overview-zh-dark.png" media="(prefers-color-scheme: dark)">
-            <img src="../assets/screenshots/overview-zh-light.png" width="1440" height="900" alt="总览页：顶部状态摘要条（6 个应用——1 个版本不一致、1 个容器异常、2 个失联或数据过期、1 个正常、1 个尚未采集，3 条告警触发中），下面每个应用一张卡片，显示运行版本、机器数、CPU 与内存、最近 40 轮采集的状态心跳条和快捷操作。">
-          </picture>
-        </figure>
-      </div>
-    </section>
-
-    <section id="what">
-      <div class="wrap">
-        <h2>它是什么，不是什么</h2>
-        <div class="compare">
-          <div>
-            <h3>它是</h3>
-            <ul>
-              <li>一个地方看清每个 Kamal 2 应用在每台主机上的状态，日志、监控和告警就在旁边。</li>
-              <li>发布 CI 已推送的版本（<code>kamal deploy --skip-push --version</code>），以及重启、停止、启动、回滚、进入维护模式的地方。</li>
-              <li>自托管：一个容器，SQLite，不需要 Redis，不需要 Postgres。</li>
-            </ul>
-          </div>
-          <div>
-            <h3>它不是</h3>
-            <ul>
-              <li>Kamal 的替代品——每个操作都调用真正的 <code>kamal</code> CLI。</li>
-              <li>构建系统或 CI——镜像仍由你的流水线构建和推送，也不会自动发布。</li>
-              <li>远程 shell——没有 <code>exec</code>，没有自由输入的命令，只有一组固定的操作。</li>
-              <li>日志或监控存储——日志直接从 <code>docker logs</code> 实时读取，采集的数据保留 7 天。</li>
-            </ul>
-          </div>
+        <div class="section-head reveal">
+          <p class="kicker">刻意这样设计</p>
+          <h2 class="title">一个随时可以不用的面板。</h2>
+          <p class="intro">它多给你一个界面，而不是多一个依赖。部署仍然归 Kamal 管，数据留在你自己的机器上。</p>
         </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <div class="wrap">
-        <h2>为出问题的那一刻而做</h2>
-        <div class="showcase">
-          <div class="showcase-row">
-            <div>
-              <h3>看清哪里坏了、从什么时候开始</h3>
-              <p>版本漂移、容器异常、主机失联各有自己的颜色。每个应用下方的心跳条显示最近 40 轮采集结果，一眼分清偶发抖动和持续故障。</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="../assets/screenshots/detail-zh-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/detail-zh-light.png" width="1440" height="900" loading="lazy" alt="demo-shop 应用页：运行版本、destination 和机器数，最近 40 轮中有 2 轮异常的心跳条，发布、重启、日志、操作按钮，以及两台主机上 web 与 worker 的状态表。">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>发布 CI 构建好的版本</h3>
-              <p>连接 GitHub 或 GitLab（含自建），选一个 commit 或 tag。面板显示作者、CI 状态、镜像是否已在 registry 中，列出线上版本与目标版本之间的提交，然后执行 <code>kamal deploy --skip-push</code>。面板发布、hook 上报和推断出的部署记在同一份历史里。</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="../assets/screenshots/deploys-zh-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/deploys-zh-light.png" width="1440" height="900" loading="lazy" alt="发布页：所有应用最近的部署与回滚，每行有版本、来源（面板发布、hook 上报或面板推断）、执行人和结果。">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>所有主机的日志，合成一条时间线</h3>
-              <p>选应用、来源（全部角色、单个角色、accessory 或 kamal-proxy）、主机、时间范围和关键字。面板在各主机上同时执行 <code>docker logs</code> 并合并结果。实时跟随会持续追加新行；旧版本已停止的容器在被 prune 之前也能查看。</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="../assets/screenshots/logs-zh-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/logs-zh-light.png" width="1440" height="900" loading="lazy" alt="日志页：查询表单（应用、来源、主机、版本、时间范围、每台行数、关键字），下面是 web 与 worker 合并后的日志时间线，警告和错误行被高亮。">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>会自己恢复的告警</h3>
-              <p>规则可以盯容器异常、主机失联、版本漂移、发布或操作失败、日志关键字，以及容器和主机的 CPU、内存、磁盘。条件持续够久才触发，通知到 Webhook、飞书、Slack 或邮件；条件消失后发送恢复通知。</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="../assets/screenshots/alerts-zh-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/alerts-zh-light.png" width="1440" height="900" loading="lazy" alt="告警页：三条触发中的告警（应用不健康、发布失败、容器内存过高），下面是已恢复和触发中告警的历史，带消息与持续时间。">
-              </picture>
-            </figure>
-          </div>
-          <div class="showcase-row">
-            <div>
-              <h3>按容器、按主机看 CPU 和内存</h3>
-              <p>面板每分钟记录一次应用容器的 <code>docker stats</code>，以及每台主机的负载、CPU、内存和磁盘。监控标签页可以看最近 1 小时到 7 天的曲线；总览卡片显示当前的 CPU 和内存。</p>
-            </div>
-            <figure class="shot">
-              <picture>
-                <source srcset="../assets/screenshots/metrics-zh-dark.png" media="(prefers-color-scheme: dark)">
-                <img src="../assets/screenshots/metrics-zh-light.png" width="1440" height="900" loading="lazy" alt="demo-shop 的监控标签页（6 小时）：容器 CPU 与内存曲线（含内存上限），以及每台主机的 CPU、内存、磁盘使用率和负载曲线。">
-              </picture>
-            </figure>
-          </div>
-        </div>
-        <ul class="grid">
-          <li class="card"><h3>操作就在手边</h3><p>重启（全部主机或单台）、停止、启动、维护模式与恢复上线、回滚、accessory 重启与重建、proxy 重启、prune、强制解锁。做不了的操作，按钮会说明原因。</p></li>
-          <li class="card"><h3>从结构上保证安全</h3><p>固定的操作集合，通过 <code>kamal</code> CLI 执行；遵守 Kamal 的部署锁；影响较大的操作要手输应用名确认；每个操作在执行前就写入审计。</p></li>
-          <li class="card"><h3>三种角色</h3><p>admin、developer 和 ops。developer 只能在自己所属的应用上发布和操作；ops 能看全部内容、能查日志。</p></li>
-          <li class="card"><h3>只写不读的凭据</h3><p>SSH 私钥、registry 密码、Git token 和 webhook 地址加密存储，保存后不再显示。</p></li>
-          <li class="card"><h3>保留七天</h3><p>状态快照、监控数据和已恢复的告警 7 天后清理。审计日志和部署历史永久保留。</p></li>
-          <li class="card"><h3>English 与中文</h3><p>整个界面支持英文和简体中文，每个人在账户菜单里选自己的语言。</p></li>
+        <ul class="principles">
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v7H3V3h7"/></svg></span>
+            <h3>零锁定</h3>
+            <p>建在 Kamal 之上，而不是绕开它。你的 <code>deploy.yml</code>、hook 和 <code>kamal</code> 命令照常可用；撤掉面板，什么都不用改。</p>
+          </li>
+          <li class="reveal" style="--d:.06s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="8" rx="2"/><rect x="2" y="13" width="20" height="8" rx="2"/><path d="M6 7h.01M6 17h.01"/></svg></span>
+            <h3>数据在自己手里</h3>
+            <p>自托管。SSH 私钥、历史和审计日志都在你自己运行的机器上。对外只连你的 Git 平台、镜像仓库和你添加的通知渠道。</p>
+          </li>
+          <li class="reveal" style="--d:.12s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg></span>
+            <h3>一个容器装好</h3>
+            <p>SQLite 加进程内任务队列：不需要 Redis、Postgres，主机上也不用装 agent。ghcr.io 上有 amd64 与 arm64 镜像。</p>
+          </li>
+          <li class="reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span>
+            <h3>不碰源码</h3>
+            <p>不检出代码，不做构建。只用 <code>--skip-push</code> 发布 CI 已经推好的镜像。Git token 只需只读权限。</p>
+          </li>
+          <li class="reveal" style="--d:.06s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <h3>操作是封闭的集合</h3>
+            <p>没有 <code>exec</code>，也不能输入任意命令。每个操作执行前先写审计，遵守 Kamal 的部署锁，同一应用同时只跑一个操作。</p>
+          </li>
+          <li class="reveal" style="--d:.12s">
+            <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg></span>
+            <h3>两分钟跑起来</h3>
+            <p>首次启动自动生成密钥，并打印一条一次性链接，在浏览器里创建第一个管理员。<code>/health</code> 让外部监控知道后台任务有没有停。</p>
+          </li>
         </ul>
       </div>
     </section>
 
-    <section id="security" class="security">
+    <section class="block" id="tour">
       <div class="wrap">
-        <h2>把它当作一把 SSH 私钥</h2>
-        <ol>
-          <li><strong>面板的安全级别，等于它所管理的每一台服务器的安全级别。</strong>任何能访问面板并读到它数据库的人，都可以间接操作你的基础设施——现在还包括往上面发布。</li>
-          <li><strong>添加应用就是执行代码。</strong>解析 <code>deploy.yml</code> 要求值 ERB，Kamal 本身就是这么做的。只让可信的 admin 添加应用。</li>
-          <li><strong>它会主动对外连接。</strong>Git 平台 API、镜像 registry 和通知 webhook。这些凭据只有 admin 能管理；Git 的 API 地址一改就必须重新填 token，registry 密码只会发往它登记的那台 server。</li>
-          <li><strong>密钥只写不读。</strong>用 Active Record encryption 存储；界面只显示指纹或末几位，从不显示密钥本身。</li>
+        <div class="section-head reveal">
+          <p class="kicker">看看里面</p>
+          <h2 class="title">为出问题的那一刻而做。</h2>
+        </div>
+        <div class="gallery reveal" id="gallery" data-base="../assets/screenshots/" data-lang="zh">
+          <div class="gallery-bar">
+            <div class="tabs" role="tablist" aria-label="页面">
+              <button type="button" role="tab" data-shot="overview" aria-selected="true">总览</button>
+              <button type="button" role="tab" data-shot="detail" aria-selected="false">应用页</button>
+              <button type="button" role="tab" data-shot="deploys" aria-selected="false">发布</button>
+              <button type="button" role="tab" data-shot="logs" aria-selected="false">日志</button>
+              <button type="button" role="tab" data-shot="metrics" aria-selected="false">指标</button>
+              <button type="button" role="tab" data-shot="alerts" aria-selected="false">告警</button>
+            </div>
+            <div class="toggles">
+              <div class="seg" role="group" aria-label="主题"><button type="button" data-theme="light" aria-pressed="false">浅色</button><button type="button" data-theme="dark" aria-pressed="false">深色</button></div>
+              <div class="seg" role="group" aria-label="界面语言"><button type="button" data-ui="en" aria-pressed="false">EN</button><button type="button" data-ui="zh" aria-pressed="true">中文</button></div>
+            </div>
+          </div>
+          <figure class="frame">
+            <div class="frame-bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><span id="g-path">panel.example.com/</span></div>
+            <picture>
+              <source id="g-src" srcset="../assets/screenshots/overview-zh-dark.png" media="(prefers-color-scheme: dark)">
+              <img id="g-img" src="../assets/screenshots/overview-zh-light.png" width="1440" height="900" alt="总览页：顶部是状态汇总，下面每个应用一张卡片，显示运行版本、主机数、CPU 与内存、最近 40 轮的心跳条和快捷操作。">
+            </picture>
+          </figure>
+          <div class="caption" data-cap="overview" data-path="" data-alt="总览页：顶部是状态汇总，下面每个应用一张卡片，显示运行版本、主机数、CPU 与内存、最近 40 轮的心跳条和快捷操作。">
+            <h3>有没有哪里坏了？</h3>
+            <p>版本漂移、容器不健康、主机不可达各有各的颜色。每个应用下的心跳条是最近 40 轮采集，一眼分得清是偶发抖动还是真的故障。</p>
+          </div>
+          <div class="caption" data-cap="detail" data-path="apps/demo-shop" data-alt="应用页：运行版本、destination、主机数、有两轮失败的心跳条，发布、重启、日志与操作按钮，以及主机状态表。" hidden>
+            <h3>一个应用，所有主机</h3>
+            <p>按角色和主机列出运行版本，还有它服务的域名、正在告警的规则和最近的发布；发布、重启、日志、回滚、维护模式就在手边。</p>
+          </div>
+          <div class="caption" data-cap="deploys" data-path="deploys" data-alt="发布页：所有应用最近的发布与回滚，每条有版本、来源、发起人和结果。" hidden>
+            <h3>一份发布历史</h3>
+            <p>面板发起的发布、CI 或个人电脑上的 Kamal hook 上报的发布，以及面板从观测中推断出的发布——失败的也在，输出点开就能看。</p>
+          </div>
+          <div class="caption" data-cap="logs" data-path="logs" data-alt="日志页：查询表单下面是两台主机上 web 与 worker 日志合并后的时间线，一条慢查询警告被高亮。" hidden>
+            <h3>所有主机的日志</h3>
+            <p>选角色、accessory 或 kamal-proxy，再选主机、版本和时间范围。面板同时在每台主机上跑 <code>docker logs</code>，把结果合并成一条时间线，还能持续跟随。</p>
+          </div>
+          <div class="caption" data-cap="metrics" data-path="apps/demo-shop/metrics" data-alt="指标页：容器 CPU 与内存曲线（含内存上限），以及每台主机的 CPU、内存、磁盘与负载。" hidden>
+            <h3>CPU、内存、磁盘</h3>
+            <p>每分钟记录一次应用容器的 <code>docker stats</code>，以及每台主机的负载、CPU、内存和磁盘。图表从最近 1 小时到最近 7 天。</p>
+          </div>
+          <div class="caption" data-cap="alerts" data-path="alerts" data-alt="告警页：三条正在告警的记录，下面是已恢复与告警中的历史和持续时长。" hidden>
+            <h3>会自己恢复的告警</h3>
+            <p>条件持续足够久才触发，通知到绑定的渠道，恢复时再发一条恢复通知。正在告警的条目也会显示在对应的应用页上。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="wrap">
+        <div class="scene">
+          <div class="reveal">
+            <p class="kicker">告警 <span class="new">新</span></p>
+            <h3 class="display">出事说一次，好了再说一次。</h3>
+            <p>只有检查结果从「通过」翻到「失败」时才发通知，翻回来时发恢复通知——中间每一轮都不会重复打扰。计划内的变更放进维护窗口，窗口里的告警保持安静。</p>
+            <ul class="ticks">
+              <li>条件持续一段时间才触发</li>
+              <li>可以临时静默某个应用或全部应用；切到维护模式时自动静默</li>
+              <li>证书到期前提醒，域名不会悄悄失效</li>
+            </ul>
+          </div>
+          <div class="widget reveal" id="timeline" style="--d:.1s">
+            <div class="widget-head"><span><b>demo-api</b> · 容器健康检查</span><span class="tag mute" id="tl-state">OK</span></div>
+            <div class="widget-body">
+              <div class="tl-grid" id="tl-grid" style="--n:16"></div>
+              <div class="tl-axis"><span>09:00</span><span>09:35</span><span>10:15</span></div>
+              <div class="tl-controls">
+                <button class="wbtn go" type="button" id="tl-play">▶ 播放</button>
+                <input type="range" id="tl-range" min="0" max="15" value="15" aria-label="时间">
+              </div>
+              <ul class="tl-feed" id="tl-feed" aria-live="polite"></ul>
+              <div class="tl-legend"><span><i class="ok"></i>通过</span><span><i class="bad"></i>失败</span><span><i class="quiet"></i>维护窗口</span><span><i class="bell"></i>发出了通知</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="scene flip">
+          <div class="reveal">
+            <p class="kicker">Destination 晋升 <span class="new">新</span></p>
+            <h3 class="display">staging 验过了？把同一个镜像推上 production。</h3>
+            <p><code>staging</code>、<code>production</code> 这些 Kamal destination 并排显示。某个版本在一处验证没问题，就晋升到下一处：面板用 <code>--skip-push</code> 发布完全相同的镜像，测过什么就上线什么。</p>
+            <ul class="ticks">
+              <li>不重新构建，不再跑一遍 CI</li>
+              <li>和普通发布一样有确认页、锁和审计</li>
+            </ul>
+          </div>
+          <div class="widget reveal" id="promote" style="--d:.1s">
+            <div class="widget-head"><span><b>demo-shop</b> · destinations</span><span class="tag mute">各 2 台主机</span></div>
+            <div class="widget-body">
+              <div class="lanes">
+                <div class="lane"><h5>staging <span class="tag ok">健康</span></h5><div class="ver"><b>9f3c2a1</b><span>运行中</span></div><div class="row"><span>40 分钟前发布</span></div></div>
+                <div class="arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+                <div class="lane"><h5>production <span class="tag ok" id="pr-tag">健康</span></h5><div class="ver" id="pr-ver"><b>8e1d5b0</b><span>运行中</span></div><div class="row"><span id="pr-when">3 天前发布</span></div></div>
+              </div>
+              <div class="promote-out"><div class="term" id="pr-term"><div class="dim"># production 比 staging 落后 4 个提交</div></div></div>
+              <div class="promote-foot"><span id="pr-hint">点一下试试：只在页面里演示，不会连服务器。</span><button class="wbtn go" type="button" id="pr-go">晋升 9f3c2a1 → production</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="everything">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">全部功能</p>
+          <h2 class="title">完整清单。</h2>
+        </div>
+        <div class="index">
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>总览与健康</h3>
+            <ul>
+              <li>按应用、角色、主机采集状态，每轮更新</li>
+              <li>版本漂移、不健康、不可达、数据过期</li>
+              <li>40 轮心跳条，可点进失败的轮次</li>
+              <li>展示 <code>proxy.hosts</code> 里的域名</li>
+              <li>跨应用的「需要处理」清单 <span class="new">新</span></li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>发布与回滚</h3>
+            <ul>
+              <li>用 <code>kamal deploy --skip-push --version</code> 发布提交或 tag</li>
+              <li>CI 状态、镜像检查、与线上版本之间的提交</li>
+              <li>只能回滚到每台主机上容器都还在的版本</li>
+              <li>面板、hook 与观测推断汇成一份发布历史</li>
+              <li>解读发布失败，附可复制的修复命令 <span class="new">新</span></li>
+              <li>在 destination 之间晋升同一版本 <span class="new">新</span></li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>日常操作</h3>
+            <ul>
+              <li>重启全部或单台主机，停止与启动</li>
+              <li>维护模式与恢复上线</li>
+              <li>accessory 重启与重建、proxy 重启、清理</li>
+              <li>强制解除卡住的部署锁</li>
+              <li>同一应用同时只跑一个操作</li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 9v6M18 9a9 9 0 0 1-9 9"/></svg>Git</h3>
+            <ul>
+              <li>GitHub、GitLab、Gitee 与私有部署实例</li>
+              <li>私有实例可配置自定义 CA 证书</li>
+              <li>只读 token，保存后不再显示</li>
+              <li>完整 sha、短 sha 或 tag 作为镜像版本</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>日志与指标</h3>
+            <ul>
+              <li>跨主机合并日志，持续跟随，链接可分享</li>
+              <li>旧版本容器清理之前，日志都能查</li>
+              <li>容器与主机的 CPU、内存、磁盘、负载</li>
+              <li>采集数据默认保留 7 天，可配置</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>告警</h3>
+            <ul>
+              <li>不健康、不可达、漂移、CPU、内存、磁盘</li>
+              <li>日志关键词、部署失败、操作失败</li>
+              <li>邮件、Slack、飞书和带签名的 Webhook</li>
+              <li>只在状态翻转时通知，并发送恢复通知 <span class="new">新</span></li>
+              <li>维护窗口与告警静默 <span class="new">新</span></li>
+              <li>证书到期告警 <span class="new">新</span></li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>人员与审计</h3>
+            <ul>
+              <li>三种角色：admin、developer、ops</li>
+              <li>developer 只能操作自己所属的应用</li>
+              <li>每个操作执行前先写审计</li>
+              <li>English 与简体中文，每人自选</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.05s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>例行维护 <span class="new">新</span></h3>
+            <ul>
+              <li>accessory 数据库定时备份到 S3 兼容存储</li>
+              <li>每周一摘要：发布、告警与备份</li>
+              <li>可公开的状态页，应用由你挑选</li>
+            </ul>
+          </div>
+          <div class="reveal" style="--d:.1s">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>面板自身</h3>
+            <ul>
+              <li>一个容器、SQLite、amd64 与 arm64</li>
+              <li>首次运行自动生成密钥，在浏览器里创建管理员</li>
+              <li><code>/health</code> 供外部监控；后台任务停了页面顶部会提示</li>
+              <li>面板有新版本时提示 <span class="new">新</span></li>
+            </ul>
+          </div>
+        </div>
+        <p class="index-note reveal">标 <span class="new">新</span> 的功能随当前版本发布。只支持 Kamal 2。设计规模为 50 台主机以内，见<a href="docs/#scale">规模上限</a>。</p>
+      </div>
+    </section>
+
+    <section class="block dark-block" id="security">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <p class="kicker">安全</p>
+          <h2 class="title">像对待 SSH 私钥一样对待它。</h2>
+          <p class="intro">一个能往你服务器上发布的面板，和那些服务器的钥匙一样敏感。代价先摆在这里。</p>
+        </div>
+        <ol class="rules">
+          <li class="reveal"><strong>安全级别等于它管理的服务器。</strong><p>有足够权限能登录、或能读到它数据库的人，就能操作你的基础设施。请放在你平时的访问控制后面。</p></li>
+          <li class="reveal" style="--d:.06s"><strong>添加应用就是执行代码。</strong><p>解析 <code>deploy.yml</code> 要执行 ERB，Kamal 本身就是这样。面板把它放在隔离、限时的子进程里，但仍然只应让可信的 admin 添加应用。</p></li>
+          <li class="reveal"><strong>密钥只写不读。</strong><p>SSH 私钥、仓库密码、Git token 和 Webhook 地址都加密存储。界面上只显示指纹或末尾几位，从不显示原文。</p></li>
+          <li class="reveal" style="--d:.06s"><strong>刻意不做远程 shell。</strong><p>没有 <code>exec</code>，也不能输入任意命令——只有一组固定的操作，每个都记在不可修改、不可删除的审计日志里。</p></li>
         </ol>
-        <a href="docs/#security">阅读完整的安全说明</a>
+        <a class="reveal" href="docs/#security">阅读完整的安全说明 →</a>
       </div>
     </section>
 
-    <section id="availability" class="availability">
-      <div class="wrap">
-        <p>以 <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT 协议</a>开源，可以免费使用、修改和自托管。给仓库点个 star，就能跟进后续更新。</p>
+    <section class="block" id="install">
+      <div class="wrap install">
+        <div class="reveal">
+          <p class="kicker">安装</p>
+          <h2 class="title">两条命令跑起来。</h2>
+          <p class="intro">先用 Docker 在本地试，再像部署其他应用一样用 Kamal 部署它。</p>
+          <ul class="req">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>应用用 Kamal 2 部署</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>面板能用 Kamal 所用的私钥 SSH 到你的主机</span></li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>一台装了 Docker 的机器来跑面板本身</span></li>
+          </ul>
+        </div>
+        <div class="install-panel reveal" style="--d:.1s">
+          <div class="tabs" role="tablist" aria-label="安装方式">
+            <button type="button" role="tab" aria-selected="true" aria-controls="inst-try" id="tab-try">用 Docker 试用</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="inst-kamal" id="tab-kamal">用 Kamal 部署</button>
+          </div>
+          <ol class="steps" id="inst-try" role="tabpanel" aria-labelledby="tab-try">
+            <li><div><p>启动预构建镜像。首次启动会生成密钥，保存在卷里。</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-try1" data-done="已复制" data-fail="请手动复制">复制</button></div><pre id="c-try1">docker run -d --name kamal-panel -p 8080:80 \
+  -v kamal_panel_storage:/rails/storage \
+  ghcr.io/wenlingang/kamal-panel:latest</pre></div></div></li>
+            <li><div><p>找到一次性设置链接，把地址换成 <code>http://localhost:8080</code> 打开，创建第一个管理员。</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-try2" data-done="已复制" data-fail="请手动复制">复制</button></div><pre id="c-try2">docker logs kamal-panel 2>&amp;1 | grep '\[setup\]'</pre></div></div></li>
+            <li><div><p>添加应用：粘贴它的 <code>deploy.yml</code> 和 Kamal 用的 SSH 私钥。一分钟内就能看到状态。</p></div></li>
+          </ol>
+          <ol class="steps" id="inst-kamal" role="tabpanel" aria-labelledby="tab-kamal" hidden>
+            <li><div><p>获取仓库，改好 <code>config/deploy.yml</code> 里的 <code>image</code>、<code>servers.web</code>、<code>proxy.host</code>。</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k1" data-done="已复制" data-fail="请手动复制">复制</button></div><pre id="c-k1">git clone https://github.com/wenlingang/kamal-panel.git
+cd kamal-panel</pre></div></div></li>
+            <li><div><p>生成一次加密密钥并妥善保管，然后部署。</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k2" data-done="已复制" data-fail="请手动复制">复制</button></div><pre id="c-k2">bin/rails db:encryption:init   <span class="c"># 妥善保管生成的密钥</span>
+export KAMAL_REGISTRY_USERNAME=... KAMAL_REGISTRY_PASSWORD=...
+export AR_ENCRYPTION_PRIMARY_KEY=... \
+  AR_ENCRYPTION_DETERMINISTIC_KEY=... \
+  AR_ENCRYPTION_KEY_DERIVATION_SALT=...
+bin/kamal setup                <span class="c"># 之后用 bin/kamal deploy</span></pre></div></div></li>
+            <li><div><p>在日志里找到一次性链接，创建第一个管理员。</p>
+              <div class="cmd"><div class="cmd-head"><span>shell</span><button class="copy" type="button" data-copy="c-k3" data-done="已复制" data-fail="请手动复制">复制</button></div><pre id="c-k3">bin/kamal app logs | grep '\[setup\]'</pre></div></div></li>
+          </ol>
+        </div>
       </div>
     </section>
 
+    <section class="block closing">
+      <div class="wrap reveal">
+        <h2 class="title">Kamal 照用，再加一个看着它的地方。</h2>
+        <p>MIT 协议开源，免费使用、修改与自托管。细节见文档，也可以给仓库点个 Star 关注进展。</p>
+        <div class="actions">
+          <a class="btn" href="docs/">阅读文档</a>
+          <a class="btn ghost" href="https://github.com/wenlingang/kamal-panel">在 GitHub 上 Star</a>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap">
-      <span>kamal-panel</span>
-      <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
-      <a href="https://kamal-deploy.org/">Kamal</a>
-      <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT 协议</a>
+      <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="24" height="24">kamal-panel</a>
+      <nav aria-label="页脚">
+        <a href="docs/">文档</a>
+        <a href="https://github.com/wenlingang/kamal-panel">GitHub</a>
+        <a href="https://kamal-deploy.org/">Kamal</a>
+        <a href="https://github.com/wenlingang/kamal-panel/blob/main/LICENSE">MIT 协议</a>
+        <a href="../" hreflang="en" lang="en">English</a>
+      </nav>
     </div>
   </footer>
 </body>
