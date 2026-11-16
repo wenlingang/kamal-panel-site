@@ -82,7 +82,7 @@ for (const width of [375, 1440]) {
   for (const p of ["index.html", "zh-CN/index.html"]) {
     await page.goto(new URL(p, root).href, { waitUntil: "load" });
     await page.waitForTimeout(500);
-    const stage = await page.evaluate(() => document.getElementById("c-stage").textContent.trim().length);
+    const stage = await page.evaluate(() => document.getElementById("fleet").querySelectorAll(".fl-host").length && document.getElementById("fl-cmd").textContent.trim().length);
     if (!stage) fail(`${p} reduced-motion：演示区是空的`);
     const hidden = await page.evaluate(() => [...document.querySelectorAll(".reveal")].filter((el) => getComputedStyle(el).opacity === "0").length);
     if (hidden) fail(`${p} reduced-motion：${hidden} 个入场元素没显示`);

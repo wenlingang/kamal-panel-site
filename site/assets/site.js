@@ -1,4 +1,4 @@
-// Everything interactive on the site: copy buttons, scroll reveal, the console demo in the
+// Everything interactive on the site: copy buttons, scroll reveal, the fleet sandbox in the
 // hero, the CLI/panel comparison, the screenshot gallery, the alert timeline, the promote
 // widget, install tabs, and the docs table of contents. Each part checks that its elements
 // exist, so the same file serves the home pages and the docs pages.
@@ -74,250 +74,306 @@
     pulse.innerHTML = cells + cells; // two copies so the drift loops seamlessly
   }
 
-  // ---------- console demo ----------
-  var stage = document.getElementById("c-stage");
-  if (stage) {
-    var picks = $$(".pick");
-    var side = $$("#c-side li");
-    var badge = document.getElementById("c-badge");
-    var crumbApp = document.getElementById("c-app");
-    var crumbPage = document.getElementById("c-page");
-    var crumbDest = document.getElementById("c-dest");
-    var run = 0;
-    var wait = function (ms, id) {
-      return new Promise(function (ok, no) { setTimeout(function () { id === run ? ok() : no("replaced"); }, reduce ? 0 : ms); });
+  // ---------- fleet sandbox (hero) ----------
+  // A live map of one Kamal app: visitors → load balancer → each host's kamal-proxy and container,
+  // with the database accessory below. Traffic keeps flowing as dots. Nothing is a slideshow: the
+  // visitor deploys, breaks things and rolls back right on the map, and sees what the panel does
+  // about it (diagnosis, one notification per flip, recovery). Idle, it plays by itself.
+  var fleet = document.getElementById("fleet");
+  if (fleet) {
+    var POOL = ["b41e7d2", "d7a90e3", "5e0b9c4", "a3f61d8", "e81c07f"];
+    var S = {
+      versions: ["9f3c2a1"],            // history, newest last
+      next: 0,                           // index into POOL for the next release
+      down: {}, erroring: {},            // per host: unreachable / serving errors
+      busy: false, auto: !reduce, run: 0, lastTouch: 0
     };
-    var add = function (parent, html) {
-      var d = document.createElement("div"); d.innerHTML = html.trim();
-      var n = d.firstChild; parent.appendChild(n); return n;
-    };
-    var press = function (el) { if (!el) return; el.classList.add("press"); setTimeout(function () { el.classList.remove("press"); }, 170); };
-    var setSide = function (k) { side.forEach(function (li) { li.classList.toggle("on", li.dataset.k === k); }); };
-    var crumbs = function (app, page, dest, cls) {
-      crumbApp.textContent = app; crumbPage.textContent = page;
-      crumbDest.textContent = dest; crumbDest.className = "tag " + (cls || "info");
-    };
-    var tag = function (cls, text) { return '<span class="tag ' + cls + '">' + text + "</span>"; };
-    async function lines(term, list, id, gap) {
-      for (var i = 0; i < list.length; i++) {
-        var l = list[i];
-        add(term, '<div class="' + (l[0] || "") + '">' + l[1] + "</div>");
-        while (term.scrollHeight > term.clientHeight && term.children.length > 1) term.removeChild(term.firstChild);
-        await wait(l[2] != null ? l[2] : gap, id);
+    var cur = function () { return S.versions[S.versions.length - 1]; };
+    var nextVersion = function () { return POOL[S.next % POOL.length]; };
+    var HOSTS = { 1: { name: "web-1", ip: "10.1.0.11" }, 2: { name: "web-2", ip: "10.1.0.12" } };
+
+    var svgNS = "http://www.w3.org/2000/svg";
+    var dotGroup = function (route) {
+      var g = "";
+      for (var i = 0; i < 4; i++) {
+        g += '<circle r="3.2" class="fl-dot"><animateMotion dur="2.4s" repeatCount="indefinite" begin="-' + (i * 0.6).toFixed(1) + 's"><mpath href="#fl-r' + route + '"/></animateMotion></circle>';
       }
+      return g;
+    };
+
+    fleet.innerHTML =
+      '<div class="fl-top">' +
+        '<span class="fl-app"><b>demo-shop</b><span class="fl-dest">production</span></span>' +
+        '<span class="fl-mode" id="fl-mode"></span>' +
+      '</div>' +
+      '<div class="fl-map">' +
+        '<svg class="fl-svg" viewBox="0 0 600 330" aria-hidden="true">' +
+          '<path id="fl-r1" class="fl-wire" d="M80,150 L210,150 C250,150 250,70 290,70"/>' +
+          '<path id="fl-r2" class="fl-wire" d="M80,150 L210,150 C250,150 250,200 290,200"/>' +
+          '<path class="fl-wire fl-acc" d="M570,70 C596,70 596,297 570,297"/>' +
+          '<path class="fl-wire fl-acc" d="M570,200 C590,200 590,297 570,297"/>' +
+          (reduce ? "" : '<g id="fl-g1">' + dotGroup(1) + '</g><g id="fl-g2">' + dotGroup(2) + "</g>") +
+        "</svg>" +
+        '<div class="fl-node fl-users"><span class="fl-ico">◎</span>' + L("Visitors", "访客") + "</div>" +
+        '<div class="fl-node fl-lb">' + L("Load balancer", "负载均衡") + "</div>" +
+        [1, 2].map(function (h) {
+          return '<div class="fl-host" id="fl-h' + h + '" style="top:' + (h === 1 ? 6 : 45.5) + '%">' +
+            '<div class="fl-host-head"><b>' + HOSTS[h].name + "</b><span>" + HOSTS[h].ip + '</span><em class="fl-host-state"></em></div>' +
+            '<div class="fl-host-body"><span class="fl-proxy">kamal-proxy</span><span class="fl-arrow">→</span>' +
+            '<span class="fl-slots"><span class="fl-ct live">' + cur() + "</span></span></div></div>";
+        }).join("") +
+        '<div class="fl-host fl-db" style="top:83.3%"><div class="fl-host-head"><b>db</b><span>postgres:16 · accessory</span>' +
+          '<em class="fl-backup" id="fl-backup">' + L("backed up 2h ago", "2 小时前已备份") + "</em></div></div>" +
+        '<div class="fl-bubble" id="fl-bubble" hidden></div>' +
+      "</div>" +
+      '<div class="fl-cmd" id="fl-cmd"></div>' +
+      '<div class="fl-strip"><span class="fl-label">' + L("Last rounds", "最近几轮") + '</span><div class="fl-hb" id="fl-hb"></div></div>' +
+      '<div class="fl-log" id="fl-log" aria-live="off"></div>' +
+      '<div class="fl-ctrl">' +
+        '<button type="button" class="fl-btn go" data-fl="deploy"></button>' +
+        '<span class="fl-sep">' + L("or break it:", "或者搞点破坏：") + "</span>" +
+        '<button type="button" class="fl-btn" data-fl="bad">' + L("Bad release", "坏版本") + "</button>" +
+        '<button type="button" class="fl-btn" data-fl="errors">' + L("Errors after release", "上线后报错") + "</button>" +
+        '<button type="button" class="fl-btn" data-fl="down">' + L("Pull a host", "拔掉一台主机") + "</button>" +
+      "</div>" +
+      '<div class="fl-toasts" id="fl-toasts" aria-live="polite"></div>';
+
+    var el = function (id) { return document.getElementById(id); };
+    var hostEl = function (h) { return el("fl-h" + h); };
+    var slots = function (h) { return $(".fl-slots", hostEl(h)); };
+    var cmd = el("fl-cmd"), hbEl = el("fl-hb"), logEl = el("fl-log"), toasts = el("fl-toasts");
+    var bubble = el("fl-bubble"), mode = el("fl-mode");
+    var buttons = $$("[data-fl]", fleet);
+
+    var wait = function (ms, id) {
+      return new Promise(function (ok, no) { setTimeout(function () { id === S.run ? ok() : no("replaced"); }, reduce ? 0 : ms); });
+    };
+    var setCmd = function (html, cls) { cmd.className = "fl-cmd " + (cls || ""); cmd.innerHTML = html; };
+    var refreshButtons = function () {
+      buttons.forEach(function (b) { b.disabled = S.busy; });
+      $('[data-fl="deploy"]', fleet).textContent = L("Deploy ", "发布 ") + nextVersion();
+      mode.textContent = S.auto ? L("● plays by itself — press any button to take over", "● 自动演示中，点任意按钮接管")
+                                : L("○ your turn — it resumes when you leave it", "○ 你在操作，闲置后自动继续");
+      mode.classList.toggle("on", S.auto);
+    };
+
+    // ---- the ambient layer: heartbeat, logs, dots ----
+    var level = function () {
+      if (S.down[1] || S.down[2]) return "w";
+      if (S.erroring[1] || S.erroring[2]) return "b";
+      return "";
+    };
+    var cells = [];
+    for (var c = 0; c < 32; c++) cells.push("");
+    var drawHb = function () { hbEl.innerHTML = cells.map(function (k) { return "<i" + (k ? ' class="' + k + '"' : "") + "></i>"; }).join(""); };
+    drawHb();
+    var PATHS = ["/", "/cart", "/products/42", "/checkout", "/api/stock", "/search?q=mug"];
+    var logLine = function () {
+      var live = [1, 2].filter(function (h) { return !S.down[h]; });
+      if (!live.length) return;
+      var h = live[Math.floor(Math.random() * live.length)];
+      var path = PATHS[Math.floor(Math.random() * PATHS.length)];
+      var bad = S.erroring[h] && Math.random() < 0.7;
+      var line = document.createElement("div");
+      line.className = bad ? "bad" : "";
+      line.innerHTML = '<span class="h' + h + '">' + HOSTS[h].name + "</span> " +
+        (bad ? "GET " + path + " 500 · NoMethodError: undefined method 'total' for nil"
+             : "GET " + path + " 200 · " + (8 + Math.floor(Math.random() * 30)) + "ms");
+      logEl.appendChild(line);
+      while (logEl.children.length > 3) logEl.removeChild(logEl.firstChild);
+    };
+    for (var k = 0; k < 3; k++) logLine();
+    var paint = function () {
+      [1, 2].forEach(function (h) {
+        var host = hostEl(h);
+        host.classList.toggle("down", !!S.down[h]);
+        host.classList.toggle("erroring", !!S.erroring[h]);
+        $(".fl-host-state", host).textContent = S.down[h] ? L("unreachable", "连不上") : S.erroring[h] ? L("unhealthy", "不健康") : "";
+        var g = el("fl-g" + h);
+        if (g) { g.classList.toggle("off", !!S.down[h]); g.classList.toggle("bad", !!S.erroring[h]); }
+      });
+    };
+    if (!reduce) {
+      setInterval(function () { if (!document.hidden) logLine(); }, 900);
+      setInterval(function () {
+        if (document.hidden) return;
+        cells.shift(); cells.push(level()); drawHb();
+      }, 1500);
     }
-    function hb(n, bad) {
-      var s = "";
-      for (var i = 0; i < n; i++) s += "<i" + (bad && bad.indexOf(i) >= 0 ? ' class="b"' : "") + "></i>";
-      return '<div class="hb">' + s + "</div>";
+
+    // ---- what the panel says ----
+    var toast = function (kind, title, body, action) {
+      var t = document.createElement("div");
+      t.className = "fl-toast " + kind;
+      t.innerHTML = '<div class="fl-toast-from">' + L("Feishu · Kamal Panel", "飞书 · Kamal Panel") + "</div>" +
+        "<b>" + title + "</b><p>" + body + "</p>";
+      if (action) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "fl-btn go"; b.textContent = action.label;
+        b.addEventListener("click", function () { t.remove(); action.run(); });
+        t.appendChild(b);
+      }
+      toasts.appendChild(t);
+      while (toasts.children.length > 1) toasts.removeChild(toasts.firstChild);
+      if (!action) setTimeout(function () { t.classList.add("gone"); setTimeout(function () { t.remove(); }, 400); }, reduce ? 60000 : 6500);
+      return t;
+    };
+    var say = function (html) { bubble.innerHTML = html; bubble.hidden = false; };
+    var hush = function () { bubble.hidden = true; };
+
+    // ---- containers on a host ----
+    var chip = function (h, version, state) {
+      var s = document.createElement("span");
+      s.className = "fl-ct " + state; s.textContent = version;
+      slots(h).appendChild(s); return s;
+    };
+    var liveChip = function (h) { return $(".fl-ct.live", hostEl(h)); };
+    var flip = function (h) {
+      var a = $(".fl-arrow", hostEl(h));
+      a.classList.remove("flip"); void a.offsetWidth; a.classList.add("flip");
+    };
+
+    // Kamal's rollout, one host at a time: start the new container, wait for its health check,
+    // switch kamal-proxy to it, stop the old one. Traffic never stops.
+    async function rollout(version, id, label) {
+      for (var h = 1; h <= 2; h++) {
+        if (S.down[h]) continue;
+        setCmd(label + ' <span class="dim">· ' + HOSTS[h].name + " · " + L("health check", "健康检查") + "…</span>");
+        var fresh = chip(h, version, "boot");
+        await wait(1100, id);
+        fresh.className = "fl-ct ready";
+        setCmd(label + ' <span class="dim">· ' + HOSTS[h].name + " · " + L("switching kamal-proxy", "切换 kamal-proxy") + "</span>");
+        await wait(500, id);
+        var old = liveChip(h);
+        flip(h);
+        fresh.className = "fl-ct live";
+        if (old) { old.className = "fl-ct stop"; setTimeout(function (o) { return function () { o.remove(); }; }(old), reduce ? 0 : 600); }
+        S.erroring[h] = false; paint();
+        await wait(500, id);
+      }
     }
 
     var SCENES = {
       deploy: async function (id) {
-        setSide("deploys"); crumbs("demo-shop", L("Deploy", "发布"), "production");
-        stage.innerHTML = "";
-        add(stage, "<h4>" + L("Deploy demo-shop", "发布 demo-shop") + "</h4>");
-        add(stage, '<p class="sub">' + L("Commits on main · images tagged with the commit sha", "main 分支的提交 · 镜像以提交 sha 为标签") + "</p>");
-        var list = add(stage, '<div class="vlist"></div>');
-        var rows = [
-          ["9f3c2a1", L("Fix checkout rounding on discounts", "修正折扣结算的取整"), tag("ok", "CI ✓") + tag("ok", L("image ✓", "镜像 ✓")), "lin · 12m", ""],
-          ["b71e04d", L("Add order export to CSV", "订单导出 CSV"), tag("ok", "CI ✓") + tag("ok", L("image ✓", "镜像 ✓")), "mei · 2h", ""],
-          ["3c90aa2", L("Bump puma to 6.5", "升级 puma 到 6.5"), tag("bad", "CI ✗") + tag("mute", L("no image", "无镜像")), "ci-bot · 3h", "off"],
-          ["8e1d5b0", L("Cache product listing", "缓存商品列表"), tag("info", L("live", "运行中")), "wen · 3d", ""]
-        ];
-        for (var i = 0; i < rows.length; i++) {
-          var r = rows[i];
-          add(list, '<div class="vrow in ' + r[4] + '"><span class="radio"></span><span class="sha">' + r[0] + '</span><span class="msg">' + esc(r[1]) +
-            '</span><span style="display:flex;gap:4px">' + r[2] + '</span><span class="who">' + r[3] + "</span></div>");
-          await wait(140, id);
+        var v = nextVersion();
+        var label = '<span class="dim">$</span> kamal deploy --skip-push --version ' + v;
+        await rollout(v, id, label);
+        S.versions.push(v); S.next++;
+        setCmd("✓ " + L("Deployed " + v + ". The panel saw it running on both hosts.", "已发布 " + v + "，面板确认两台主机都在运行它。"), "ok");
+      },
+      bad: async function (id) {
+        var v = "c0ffee1";
+        setCmd('<span class="dim">$</span> kamal deploy --skip-push --version ' + v + ' <span class="dim">· web-1 · ' + L("health check", "健康检查") + "…</span>");
+        var fresh = chip(1, v, "boot");
+        for (var i = 1; i <= 3; i++) {
+          await wait(700, id);
+          setCmd('<span class="dim">$</span> kamal deploy … <span class="bad">' + L("health check " + i + "/3 failed", "健康检查 " + i + "/3 未通过") + "</span>");
         }
+        fresh.className = "fl-ct fail";
         await wait(700, id);
-        list.firstChild.classList.add("sel");
-        await wait(900, id);
-        var card = add(stage, '<div class="card-n in"><p><b>8e1d5b0 → 9f3c2a1</b> · ' + L("4 commits · roles web, worker · 2 hosts", "4 个提交 · 角色 web、worker · 2 台主机") +
-          "</p><p>" + L("Runs", "将执行") + " <code>kamal deploy --skip-push --version 9f3c2a1</code></p></div>");
-        var btns = add(stage, '<div class="row-end in"><span class="pill">' + L("Cancel", "取消") + '</span><span class="pill go">' + L("Deploy", "发布") + "</span></div>");
-        await wait(1300, id);
-        press(btns.lastChild);
-        await wait(250, id);
-        list.remove(); card.remove(); btns.remove(); stage.querySelector(".sub").remove();
-        stage.firstChild.innerHTML = L("Deploying 9f3c2a1", "正在发布 9f3c2a1") + " " + tag("info", L("running", "执行中"));
-        var term = add(stage, '<div class="term"></div>');
-        await lines(term, [
-          ["cmdline", "kamal deploy --skip-push --version 9f3c2a1", 500],
-          ["dim", "Acquiring the deploy lock..."],
-          ["", "  INFO [10.0.1.11] Pull app image ghcr.io/acme/shop:9f3c2a1"],
-          ["", "  INFO [10.0.1.12] Pull app image ghcr.io/acme/shop:9f3c2a1"],
-          ["", "  INFO Start container with version 9f3c2a1 using a 7s readiness delay"],
-          ["dim", "  INFO Waiting for the first healthy web container..."],
-          ["ok", "  INFO First web container is healthy on 10.0.1.11", 500],
-          ["", "  INFO [10.0.1.12] web, worker started"],
-          ["dim", "Prune old containers... Releasing the deploy lock..."],
-          ["", "  Finished all in 48.2 seconds"],
-          ["ok", "✓ " + L("Deployed 9f3c2a1 · recorded in deploy history and audit log", "已发布 9f3c2a1 · 已记入发布历史与审计日志"), 0]
-        ], id, 330);
-        stage.firstChild.innerHTML = L("Deployed 9f3c2a1", "已发布 9f3c2a1") + " " + tag("ok", L("success", "成功"));
-        await wait(2600, id);
+        fresh.remove();
+        setCmd("✗ " + L("Deploy of " + v + " failed. Traffic never left " + cur() + ".", "发布 " + v + " 失败，流量一直留在 " + cur() + " 上。"), "bad");
+        say("<b>" + L("Likely cause", "可能的原因") + "</b>" +
+            L("The new version started but never passed its health check, so traffic stayed on the old one.",
+              "新版本启动了，但一直没通过健康检查，流量仍留在旧版本上。") +
+            "<b>" + L("What to do", "怎么处理") + "</b>" +
+            L("Check proxy.app_port and that the health check path answers 200.", "确认 proxy.app_port 和健康检查路径返回 200。") +
+            '<code>kamal app logs</code>');
+        toast("bad", L("[Alert] Deploy failed · demo-shop", "[告警] 发布失败 · demo-shop"),
+              L("Deploying c0ffee1 failed. Likely cause: never passed its health check.", "版本 c0ffee1 发布失败。可能的原因：一直没通过健康检查。"));
+        await wait(5500, id);
+        hush();
       },
-
-      explain: async function (id) {
-        setSide("deploys"); crumbs("demo-shop", L("Deploy", "发布"), "production");
-        stage.innerHTML = "";
-        var h = add(stage, "<h4>" + L("Deploying b71e04d", "正在发布 b71e04d") + " " + tag("info", L("running", "执行中")) + "</h4>");
-        var term = add(stage, '<div class="term" style="flex:none;height:8.6rem"></div>');
-        await lines(term, [
-          ["cmdline", "kamal deploy --skip-push --version b71e04d", 450],
-          ["", "  INFO Start container with version b71e04d on 10.0.1.12"],
-          ["dim", "  INFO Waiting for the first healthy web container..."],
-          ["dim", "  INFO Waiting for the first healthy web container...", 700],
-          ["err", "  ERROR target failed to become healthy within configured timeout (30s)"],
-          ["err", "Releasing the deploy lock...", 0]
-        ], id, 380);
-        h.innerHTML = L("Deploy b71e04d failed", "发布 b71e04d 失败") + " " + tag("bad", L("failed", "失败")) + " " + tag("mute", L("8e1d5b0 still live", "8e1d5b0 仍在运行"));
-        await wait(700, id);
-        var ex = add(stage, '<div class="explain in"><h5>' + L("Why it failed", "失败原因") + "</h5>" +
-          "<p><b>" + L("The new web container on 10.0.1.12 never passed its health check", "10.0.1.12 上新的 web 容器一直没通过健康检查") + "</b> " +
-          L("(<code>/up</code>) within 30 s. The previous version is still serving traffic.", "（<code>/up</code>，30 秒内）。旧版本仍在正常服务。") + "</p>" +
-          "<p>" + L("Usually the app exits on boot — a missing env var or a pending migration. If it only boots slowly, raise <code>deploy_timeout</code>.",
-            "多半是应用启动就退出了——缺环境变量或有待执行的迁移。如果只是启动慢，调大 <code>deploy_timeout</code>。") + "</p>" +
-          '<div class="fix"><code>kamal app logs -r web -h 10.0.1.12 -n 200</code><span class="pill">' + L("Copy", "复制") + "</span></div></div>");
-        await wait(2200, id);
-        var cp = ex.querySelector(".fix .pill");
-        press(cp); cp.textContent = L("Copied", "已复制");
-        await wait(2600, id);
+      errors: async function (id) {
+        var bad = nextVersion();
+        var label = '<span class="dim">$</span> kamal deploy --skip-push --version ' + bad;
+        await rollout(bad, id, label);
+        S.versions.push(bad); S.next++;
+        setCmd("✓ " + L("Deployed " + bad + "…", "已发布 " + bad + "……"), "ok");
+        await wait(1600, id);
+        S.erroring[1] = S.erroring[2] = true; paint();
+        setCmd(L("Errors in the logs on both hosts. The rule waits 2 rounds, then fires.", "两台主机日志里都在报错。规则等满 2 轮后触发。"), "bad");
+        await wait(3200, id);
+        var prev = S.versions[S.versions.length - 2];
+        var rolled = false;
+        var doRollback = function () {
+          if (rolled) return; rolled = true;
+          touch(); go("rollback");
+        };
+        var t = toast("bad", L("[Alert] Unhealthy · demo-shop", "[告警] 应用不健康 · demo-shop"),
+                      L("Containers fail their health check on web-1, web-2. One message, not one per round.", "web-1、web-2 上的容器健康检查失败。只发这一条，不会每轮都发。"),
+                      { label: L("Roll back to ", "回滚到 ") + prev, run: doRollback });
+        S.busy = false; refreshButtons();
+        if (S.auto) { await wait(2600, id); if (document.body.contains(t)) { t.remove(); rolled = true; go("rollback", true); } }
       },
-
-      recover: async function (id) {
-        setSide("overview"); crumbs(L("All apps", "全部应用"), L("Overview", "总览"), L("3 apps", "3 个应用"), "mute");
-        stage.innerHTML = "";
-        var grid = add(stage, '<div class="apps"></div>');
-        var apps = [["demo-shop", "9f3c2a1 · 2 hosts"], ["demo-api", "6a0c933 · 1 host"], ["demo-blog", "2c84f6d · 2 hosts"]];
-        apps.forEach(function (a, i) {
-          add(grid, '<div class="app in" style="animation-delay:' + i * 60 + 'ms"><header><span>' + a[0] + "</span>" + tag("ok", "OK") +
-            '</header><div class="meta">' + a[1].replace("hosts", L("hosts", "台")).replace("host", L("host", "台")) + "</div>" + hb(24) + "</div>");
-        });
-        var api = grid.children[1];
-        var cells = $$(".hb i", api);
-        await wait(1200, id);
-        // three bad rounds arrive
-        for (var k = 0; k < 3; k++) {
-          var first = cells.shift(); first.parentNode.appendChild(first); first.className = "b"; cells.push(first);
-          if (k === 0) { api.classList.add("bad"); api.querySelector("header .tag").outerHTML = tag("bad", L("unhealthy", "不健康")); }
-          await wait(500, id);
-        }
-        var alert = add(stage, '<div class="alert-row in">' + tag("warn", L("pending", "待触发")) + '<span class="what">demo-api · ' +
-          L("container unhealthy on 10.0.1.21", "10.0.1.21 上容器不健康") + "</span><time>0:30</time></div>");
-        await wait(1100, id);
-        alert.innerHTML = tag("bad", L("firing", "告警中")) + '<span class="what">demo-api · ' + L("container unhealthy on 10.0.1.21", "10.0.1.21 上容器不健康") + "</span><time>2:00</time>";
-        badge.classList.add("show");
-        var toast = add(stage.parentNode.parentNode, '<div class="toast"><span class="ch">' + L("Slack", "飞书") + "</span><div><b>" +
-          L("[Firing] demo-api: container unhealthy", "[告警] demo-api：容器不健康") + "</b><span>web · 10.0.1.21 · " + L("since 09:42", "09:42 起") + "</span></div></div>");
-        await wait(1900, id);
-        toast.remove();
-        setSide("overview");
-        var card = add(stage, '<div class="card-n in"><p><b>' + L("Roll back demo-api", "回滚 demo-api") + "</b> · " +
-          L("versions whose container is still on every host", "只列出每台主机上容器都还在的版本") + '</p><div class="vlist" style="margin-top:.5rem">' +
-          '<div class="vrow"><span class="radio"></span><span class="sha">5d7e118</span><span class="msg">' + L("previous · 2 days ago", "上一个版本 · 2 天前") + "</span><span></span><span></span></div>" +
-          '<div class="vrow off"><span class="radio"></span><span class="sha">41b9c0e</span><span class="msg">' + L("pruned on 10.0.1.21", "10.0.1.21 上已清理") + "</span><span></span><span></span></div>" +
-          '</div><div class="row-end" style="margin-top:.55rem"><span class="pill danger">' + L("Roll back", "回滚") + "</span></div></div>");
-        await wait(800, id);
-        card.querySelector(".vrow").classList.add("sel");
-        await wait(900, id);
-        press(card.querySelector(".pill.danger"));
-        await wait(250, id);
-        card.innerHTML = '<div class="term" style="height:5.4rem"></div>';
-        await lines(card.firstChild, [
-          ["cmdline", "kamal rollback 5d7e118", 500],
-          ["", "  INFO [10.0.1.21] Start container with version 5d7e118"],
-          ["ok", "✓ " + L("Rolled back in 14 s · healthy again", "回滚完成，用时 14 秒 · 已恢复健康"), 0]
-        ], id, 450);
-        for (var m = 0; m < 3; m++) {
-          var c = cells.shift(); c.parentNode.appendChild(c); c.className = ""; cells.push(c);
-          await wait(250, id);
-        }
-        api.classList.remove("bad"); api.querySelector("header .tag").outerHTML = tag("ok", "OK");
-        alert.innerHTML = tag("ok", L("resolved", "已恢复")) + '<span class="what">demo-api · ' + L("container unhealthy on 10.0.1.21", "10.0.1.21 上容器不健康") + "</span><time>6 min</time>";
-        badge.classList.remove("show");
-        add(stage.parentNode.parentNode, '<div class="toast"><span class="ch">' + L("Slack", "飞书") + "</span><div><b>" +
-          L("[Resolved] demo-api: healthy again", "[恢复] demo-api：已恢复健康") + "</b><span>" + L("after 6 min", "持续 6 分钟") + "</span></div></div>");
-        await wait(2600, id);
+      rollback: async function (id) {
+        var prev = S.versions[S.versions.length - 2] || cur();
+        await rollout(prev, id, '<span class="dim">$</span> kamal rollback ' + prev);
+        S.versions.push(prev);
+        S.erroring[1] = S.erroring[2] = false; paint();
+        setCmd("✓ " + L("Back on " + prev + ". Only containers still on the hosts were offered.", "已回到 " + prev + "。可选的只有主机上还留着容器的版本。"), "ok");
+        toast("ok", L("[Resolved] Unhealthy · demo-shop", "[已恢复] 应用不健康 · demo-shop"),
+              L("Healthy again on every host.", "所有主机恢复健康。"));
       },
-
-      logs: async function (id) {
-        setSide("logs"); crumbs("demo-shop", L("Logs", "日志"), "production");
-        stage.innerHTML = "";
-        add(stage, '<div class="filters"><span>' + L("source", "来源") + " <b>" + L("all roles", "全部角色") + "</b></span><span>" + L("hosts", "主机") + " <b>" + L("all (2)", "全部（2）") +
-          "</b></span><span>" + L("range", "时间") + " <b>" + L("15 min", "15 分钟") + "</b></span><span>" + L("keyword", "关键词") + " <b>timeout</b></span><span><b>● " + L("follow", "跟随") + "</b></span></div>");
-        var box = add(stage, '<div class="logs"></div>');
-        var data = [
-          ["09:41:02", 0, "", 'Started GET "/checkout" for 203.0.113.9'],
-          ["09:41:02", 1, "", "[ActiveJob] Performing SyncInventoryJob (Job ID: 7c1e)"],
-          ["09:41:03", 0, "", "Completed 200 OK in 84ms (Views: 21.4ms | ActiveRecord: 9.8ms)"],
-          ["09:41:04", 1, "w", 'Slow query (1204.3ms) SELECT "orders".* FROM "orders" WHERE …'],
-          ["09:41:05", 0, "", 'Started POST "/payments" for 198.51.100.4'],
-          ["09:41:15", 0, "e", "Net::ReadTimeout: payment gateway <mark>timeout</mark> after 10s"],
-          ["09:41:15", 0, "", "Completed 502 Bad Gateway in 10012ms"],
-          ["09:41:16", 1, "", "[ActiveJob] Performed SyncInventoryJob in 2140ms"],
-          ["09:41:18", 1, "e", "Faraday::TimeoutError: inventory API <mark>timeout</mark> (retry 1/3)"],
-          ["09:41:20", 0, "", 'Started GET "/products/42" for 203.0.113.9'],
-          ["09:41:20", 0, "", "Completed 200 OK in 31ms"],
-          ["09:41:24", 1, "", "[ActiveJob] Retrying SyncInventoryJob in 8s"],
-          ["09:41:32", 1, "", "[ActiveJob] Performed SyncInventoryJob in 612ms"],
-          ["09:41:33", 0, "", 'Started GET "/up" for 10.0.1.2'],
-          ["09:41:33", 0, "", "Completed 200 OK in 1ms"]
-        ];
-        for (var i = 0; i < data.length; i++) {
-          var d = data[i];
-          add(box, '<div class="' + d[2] + '"><time>' + d[0] + '</time><span class="h' + d[1] + '">' + (d[1] ? "app-2" : "app-1") + '</span><span class="m">' + d[3] + "</span></div>");
-          while (box.scrollHeight > box.clientHeight && box.children.length > 1) box.removeChild(box.firstChild);
-          await wait(i < 3 ? 260 : 380, id);
-        }
+      down: async function (id) {
+        S.down[2] = true; paint();
+        setCmd(L("web-2 stopped answering SSH. The load balancer stops sending it traffic.", "web-2 的 SSH 不再响应，负载均衡不再往它发流量。"), "warn");
         await wait(2400, id);
+        toast("bad", L("[Alert] Host unreachable · demo-shop", "[告警] 主机不可达 · demo-shop"),
+              L("Can't reach 10.1.0.12. You'll hear again when it's back, not every round.", "连不上 10.1.0.12。恢复时会再通知你，期间不会每轮都发。"));
+        await wait(5200, id);
+        S.down[2] = false; paint();
+        setCmd("✓ " + L("web-2 is back and serving " + cur() + ".", "web-2 恢复，正在运行 " + cur() + "。"), "ok");
+        toast("ok", L("[Resolved] Host unreachable · demo-shop", "[已恢复] 主机不可达 · demo-shop"),
+              L("10.1.0.12 answers again. It was down for 5 rounds.", "10.1.0.12 恢复响应，期间持续了 5 轮。"));
       }
     };
-    var ORDER = ["deploy", "explain", "recover", "logs"];
-    var auto = !reduce;
 
-    function select(name) {
-      picks.forEach(function (p) {
-        p.setAttribute("aria-selected", p.dataset.scene === name ? "true" : "false");
-        var bar = p.querySelector("i"); bar.style.transition = "none"; bar.style.width = "0";
-      });
-    }
-    async function play(name) {
-      var id = ++run;
-      select(name);
-      $$(".toast", stage.parentNode.parentNode).forEach(function (t) { t.remove(); });
-      badge.classList.remove("show");
+    async function go(name, keepAuto) {
+      if (!keepAuto) S.auto = false;
+      var id = ++S.run;
+      S.busy = true; refreshButtons(); hush();
       try {
         await SCENES[name](id);
-        if (!auto || id !== run) return;
-        var bar = picks[ORDER.indexOf(name)].querySelector("i");
-        bar.style.transition = "width 1.4s linear"; bar.style.width = "100%";
-        await wait(1400, id);
-        play(ORDER[(ORDER.indexOf(name) + 1) % ORDER.length]);
-      } catch (e) { /* a newer scene took over */ }
+      } catch (e) { /* replaced by a newer action */ }
+      if (id === S.run && name !== "errors") { S.busy = false; refreshButtons(); }
     }
-    picks.forEach(function (p) { p.addEventListener("click", function () { auto = false; play(p.dataset.scene); }); });
+    var touch = function () { S.lastTouch = Date.now(); S.auto = false; refreshButtons(); };
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () { if (S.busy) return; touch(); go(b.dataset.fl); });
+    });
+
+    // Autopilot: something happens every few seconds while nobody is touching it, and it picks up
+    // again 20 seconds after the last click.
+    var ORDER = ["deploy", "down", "bad", "errors"], step = 0;
+    if (!reduce) {
+      setInterval(function () {
+        if (document.hidden || S.busy) return;
+        if (!S.auto && Date.now() - S.lastTouch > 20000) { S.auto = true; refreshButtons(); }
+        if (!S.auto || !started) return;
+        go(ORDER[step++ % ORDER.length], true);
+      }, 4500);
+    }
+    var started = reduce;
+    if ("IntersectionObserver" in window && !reduce) {
+      new IntersectionObserver(function (es, obs) { if (es[0].isIntersecting) { obs.disconnect(); started = true; } }, { threshold: 0.3 }).observe(fleet);
+    } else { started = true; }
+
+    // The loop section's "Play in the demo" buttons.
+    var PLAY = { deploy: "deploy", explain: "bad", recover: "errors", logs: null };
     $$("[data-play]").forEach(function (b) {
       b.addEventListener("click", function () {
-        auto = false; started = true;
-        $(".demo").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-        play(b.dataset.play);
+        fleet.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+        touch();
+        var scene = PLAY[b.dataset.play];
+        if (scene && !S.busy) go(scene);
+        if (!scene) { logEl.classList.remove("focus"); void logEl.offsetWidth; logEl.classList.add("focus"); }
       });
     });
 
-    var started = false;
-    var start = function () { if (!started) { started = true; play("deploy"); } };
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (es, obs) { if (es[0].isIntersecting) { obs.disconnect(); start(); } }, { threshold: 0.25 }).observe($(".console"));
-    } else { start(); }
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) { run++; return; }
-      if (!started) return;
-      var cur = picks.filter(function (p) { return p.getAttribute("aria-selected") === "true"; })[0];
-      play(cur ? cur.dataset.scene : "deploy");
-    });
+    paint();
+    refreshButtons();
+    setCmd(L("Two hosts on " + cur() + ", healthy. Try the buttons below.", "两台主机都在运行 " + cur() + "，状态健康。试试下面的按钮。"), "ok");
   }
 
   // ---------- CLI vs panel ----------
