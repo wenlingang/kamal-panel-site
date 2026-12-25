@@ -206,6 +206,7 @@
 <li>The deploy runs like any other action (lock check, audit, live output), with the freeze, pause and config-change checks repeated right before it runs, and is recorded in the deploy history as a panel deploy — failures included. The <strong>Deploys</strong> page lists recent deploys across all apps and is the entry point for a new one.</li>
 </ol>
 <h3 id="safe-release">Safe releases</h3>
+<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
 <p>Freezes, pauses and approvals only stop version-changing deploys; rollback always stays available.</p>
 <ul>
 <li><strong>deploy.yml follows Git.</strong> With a Git connection, the confirm page shows a text diff between the stored deploy.yml and the repository's file at the target version (the repository's ERB is not run). The path defaults to <code>config/deploy.yml</code>; a destination file is <code>deploy.&lt;destination&gt;.yml</code> next to it. An admin can turn on "Apply the repository's config on deploy": before every deploy the config at the target version replaces the stored one, and if it can't be read, is missing or doesn't parse, the deploy is refused. For a developer's deploy, a version whose config differs must already be merged into the default branch; otherwise it is refused and needs an admin to deploy it.</li>
@@ -237,6 +238,7 @@
 <p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks or from deploying through the panel.</p>
 </section>
 <section><h2 id="mcp">MCP (read-only)</h2>
+<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
 <p>AI clients such as Claude Code and Cursor can read the panel over MCP: apps and their status, recent deploys and action output, container logs, alerts, host metrics and the needs-attention list. There are 8 tools — <code>list_apps</code>, <code>get_app_status</code>, <code>list_deploys</code>, <code>get_action_run</code>, <code>search_logs</code>, <code>list_alerts</code>, <code>get_host_metrics</code>, <code>list_attention_items</code> — and none of them writes anything.</p>
 <ol>
 <li><strong>Turn it on.</strong> It is off by default, and while off <code>/mcp</code> answers 404 to everything. An admin turns it on under the account menu → <strong>API tokens (MCP)</strong>.</li>
@@ -302,12 +304,6 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <section><h2 id="new">New in this release</h2>
 <p>These ship together with the current release. Each is covered briefly here; the panel's own screens explain the settings.</p>
 <ul>
-<li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
-<li><strong>Read-only MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. See <a href="#mcp">MCP (read-only)</a>.</li>
-<li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
-<li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
-<li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>
-<li><strong>Login hardening.</strong> Rate limits per account on top of per IP; over HTTPS the session cookie is marked <code>Secure</code>.</li>
 <li><strong>Deploy failures explained.</strong> When a deploy fails, the panel reads its output and shows the likely cause, a suggested fix and a command you can copy — next to the raw output, which is still there.</li>
 <li><strong>Notifications on flips.</strong> A rule notifies when its result flips from passing to failing and sends a recovery when it flips back, instead of on every evaluation round.</li>
 <li><strong>Maintenance windows and silences.</strong> Silence one app, or every app, now or at a planned time, for a set length or until you end it. Alerts are still evaluated and shown; only notifications are held. Putting an app into maintenance mode from the panel silences it until it goes live again.</li>
@@ -315,6 +311,16 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <li><strong>Promote between destinations.</strong> Deploy the version running on one Kamal destination (say <code>staging</code>) to another (<code>production</code>) with <code>--skip-push</code>: the same image, no rebuild. It goes through the same confirm page, lock and audit as any deploy.</li>
 <li><strong>Accessory database backups.</strong> PostgreSQL, MySQL and MariaDB accessories are dumped inside their container over SSH, with the credentials already in its environment, gzipped and uploaded to S3-compatible storage (AWS S3, Cloudflare R2, MinIO, Aliyun OSS...) on a schedule, keeping as many copies as you choose. Download links last five minutes and are audited; the app page shows the command to restore. A “backup failed” alert rule is available.</li>
 <li><strong>A “needs attention” list</strong> on the overview for quieter problems (failing or overdue backups, certificates close to expiry, broken configs, channels that stopped delivering), a <strong>Monday summary</strong> to the notification channels that opt in, a <strong>public status page</strong> at <code>/status</code> for the apps you list (a public name, required when you publish, and state only, never hosts or versions), and a notice to admins when a newer panel release is out (<code>PANEL_UPDATE_CHECK=false</code> turns the check off).</li>
+</ul>
+<h3 id="next-release">On main, in the next release</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is still v0.1.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
+<ul>
+<li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
+<li><strong>Read-only MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. See <a href="#mcp">MCP (read-only)</a>.</li>
+<li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
+<li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
+<li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>
+<li><strong>Login hardening.</strong> Rate limits per account on top of per IP; over HTTPS the session cookie is marked <code>Secure</code>.</li>
 </ul>
 </section>
 <section><h2 id="not-doing">What it deliberately does not do</h2>
