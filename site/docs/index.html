@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation — kamal-panel</title>
-  <meta name="description" content="How to deploy kamal-panel, its security posture, what each role may do, actions and panel deploys, safe releases, Git integration, read-only MCP, logs, alerts, metrics, data retention and local development.">
+  <meta name="description" content="How to deploy kamal-panel, its security posture, what each role may do, actions and panel deploys, safe releases, Git integration, MCP, logs, alerts, metrics, data retention and local development.">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="zh-CN" href="../zh-CN/docs/">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -49,7 +49,7 @@
           <li><a href="#writes">How the panel performs write operations</a></li>
           <li><a href="#git">Git integration</a></li>
           <li><a href="#deploy-reporting">Deploy reporting (optional)</a></li>
-          <li><a href="#mcp">MCP (read-only)</a></li>
+          <li><a href="#mcp">MCP</a></li>
           <li><a href="#logs">Logs</a></li>
           <li><a href="#alerts">Alerts and notifications</a></li>
           <li><a href="#metrics">Resource metrics</a></li>
@@ -237,9 +237,16 @@
 <p>When a report says a version deployed successfully but no machine is observed running it within 90 seconds, the panel says so on the application page rather than picking one of the two sources to trust. The warning clears itself once the version is observed, and the history row keeps the delay — so "every deploy takes four minutes to actually show up" stays visible as a pattern.</p>
 <p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks or from deploying through the panel.</p>
 </section>
-<section><h2 id="mcp">MCP (read-only)</h2>
+<section><h2 id="mcp">MCP</h2>
 <p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
-<p>AI clients such as Claude Code and Cursor can read the panel over MCP: apps and their status, recent deploys and action output, container logs, alerts, host metrics and the needs-attention list. There are 8 tools — <code>list_apps</code>, <code>get_app_status</code>, <code>list_deploys</code>, <code>get_action_run</code>, <code>search_logs</code>, <code>list_alerts</code>, <code>get_host_metrics</code>, <code>list_attention_items</code> — and none of them writes anything.</p>
+<p>AI clients such as Claude Code and Cursor can read the panel over MCP: apps and their status, recent deploys and action output, container logs, alerts, host metrics and the needs-attention list. There are 8 tools — <code>list_apps</code>, <code>get_app_status</code>, <code>list_deploys</code>, <code>get_action_run</code>, <code>search_logs</code>, <code>list_alerts</code>, <code>get_host_metrics</code>, <code>list_attention_items</code> — all of them read-only.</p>
+<p>Three more tools ask for changes: <code>request_deploy</code>, <code>request_restart</code> and <code>get_action_request</code>. They <strong>run nothing</strong>: they only add a request under "MCP requests waiting for confirmation" on the app's deploy tab, and the deploy or restart runs — the same way as when started from the panel — only after someone who may deploy clicks "Confirm and run" there. <code>get_action_request</code> reports a request's status; once confirmed, follow it with <code>get_action_run</code> to read the output. Prompt-injection text that slips in through logs therefore can't make an AI deploy on its own.</p>
+<ul>
+<li>Per app: an admin turns on "Let MCP request deploys and restarts" under the app's Release guardrails. It is off by default, and calls for apps without it fail.</li>
+<li>The token's owner must be allowed to deploy the app; deploy freezes and post-rollback pauses still block; restart only boots the version every host is already running; each app has at most one pending MCP request.</li>
+<li>The requester may confirm their own MCP request, unless the app requires a second person's approval. Confirming re-checks whether config, hooks or secrets changed, freezes and pauses, and the version to restart.</li>
+<li>After MCP is turned off for the panel or the app, the token is revoked, or the requester is removed from the app, a pending request can only be rejected. Requests, confirmations and rejections are audited.</li>
+</ul>
 <ol>
 <li><strong>Turn it on.</strong> It is off by default, and while off <code>/mcp</code> answers 404 to everything. An admin turns it on under the account menu → <strong>API tokens (MCP)</strong>.</li>
 <li><strong>Create a token.</strong> Everyone creates their own personal token on the same page (<code>kpm_…</code>), valid for 30, 90, 180 or 365 days and shown once. You can revoke your own and an admin can revoke anyone's; deactivating an account, changing or resetting its password revokes all of its tokens. Turning MCP on or off and creating or revoking tokens are audited.</li>
@@ -316,7 +323,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is still v0.1.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
 <ul>
 <li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
-<li><strong>Read-only MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. See <a href="#mcp">MCP (read-only)</a>.</li>
+<li><strong>MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. Apps opened to it also take deploy and restart requests, which run only after someone confirms them in the panel. See <a href="#mcp">MCP</a>.</li>
 <li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
 <li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
 <li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>

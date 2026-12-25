@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>文档 — kamal-panel</title>
-  <meta name="description" content="kamal-panel 的部署方法、安全边界、各角色的权限、操作与面板发布、安全发布、Git 集成、只读 MCP、日志、告警、资源监控、数据保留，以及本地开发。">
+  <meta name="description" content="kamal-panel 的部署方法、安全边界、各角色的权限、操作与面板发布、安全发布、Git 集成、MCP、日志、告警、资源监控、数据保留，以及本地开发。">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="en" href="../../docs/">
   <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
@@ -49,7 +49,7 @@
           <li><a href="#writes">面板是怎么执行写操作的</a></li>
           <li><a href="#git">Git 集成</a></li>
           <li><a href="#deploy-reporting">部署上报（可选）</a></li>
-          <li><a href="#mcp">MCP（只读）</a></li>
+          <li><a href="#mcp">MCP</a></li>
           <li><a href="#logs">日志</a></li>
           <li><a href="#alerts">告警与通知</a></li>
           <li><a href="#metrics">资源监控</a></li>
@@ -237,9 +237,16 @@
 <p>当上报说某个版本部署成功、但 90 秒内没有观测到任何机器在运行它时，面板会在应用页面上直接说明这一点，而不是在两个信息源之间挑一个来相信。一旦观测到该版本，警告会自动消失，但历史记录里会保留这段延迟 —— 这样「每次部署都要四分钟才真正生效」这种规律才能被看见。</p>
 <p>即使不配置钩子，你也能拿到<em>一部分</em>历史：每次轮询都会比对各台主机上运行的版本，当它们全部收敛到一个与上次不同的版本时，面板会把这记录为一次推断出的部署。这能给你「有东西被部署了，以及时间」—— 但没有执行人、没有命令、也没有失败的部署，因为失败的部署不会改变正在运行的版本。这三样只能来自钩子，或者通过面板发布。</p>
 </section>
-<section><h2 id="mcp">MCP（只读）</h2>
+<section><h2 id="mcp">MCP</h2>
 <p><em>下个版本起可用，当前 latest 镜像还没有（见<a href="#next-release">已在 main、下个版本发布</a>）。</em></p>
-<p>Claude Code、Cursor 等 AI 客户端可以通过 MCP 只读查询面板：应用和状态、最近的部署与操作输出、容器日志、告警、主机指标，以及「需要处理」清单。共 8 个工具：<code>list_apps</code>、<code>get_app_status</code>、<code>list_deploys</code>、<code>get_action_run</code>、<code>search_logs</code>、<code>list_alerts</code>、<code>get_host_metrics</code>、<code>list_attention_items</code>，没有任何写操作。</p>
+<p>Claude Code、Cursor 等 AI 客户端可以通过 MCP 只读查询面板：应用和状态、最近的部署与操作输出、容器日志、告警、主机指标，以及「需要处理」清单。共 8 个工具：<code>list_apps</code>、<code>get_app_status</code>、<code>list_deploys</code>、<code>get_action_run</code>、<code>search_logs</code>、<code>list_alerts</code>、<code>get_host_metrics</code>、<code>list_attention_items</code>，都是只读的。</p>
+<p>另有 3 个申请类工具：<code>request_deploy</code>、<code>request_restart</code> 和 <code>get_action_request</code>。它们<strong>不执行任何东西</strong>，只在应用的部署页「等待确认的 MCP 申请」里生成一条申请，要有部署权限的人在面板里点「确认执行」后，才按面板发起时的原路径部署或重启；<code>get_action_request</code> 查申请状态，确认后可以接 <code>get_action_run</code> 看执行输出。这样日志里混进的提示注入文本也没法让 AI 自己触发部署。</p>
+<ul>
+<li>按应用开启：admin 在应用设置的「发布护栏」里打开「允许 MCP 提交部署和重启申请」，默认关闭，没开的应用调用会直接报错。</li>
+<li>令牌本人要有该应用的部署权限；部署冻结、回滚后暂停照常拦截；重启只能重启所有主机都在跑的同一个版本；每个应用同时只能有一条等待中的 MCP 申请。</li>
+<li>申请人可以确认自己经 MCP 提交的申请；应用开了「部署需要第二个人批准」时，仍要申请人以外的人确认。确认时会再检查一次配置、hooks、secrets 是否变了，以及冻结、暂停和要重启的版本。</li>
+<li>关闭面板 MCP、关闭该应用的开关、吊销令牌或申请人被移出应用后，等待中的申请只能驳回。提交、确认、驳回都写审计。</li>
+</ul>
 <ol>
 <li><strong>开启。</strong>默认关闭，关闭时 <code>/mcp</code> 对所有请求返回 404。admin 在账户菜单 → <strong>API 令牌（MCP）</strong>里开启。</li>
 <li><strong>创建令牌。</strong>每个人在同一页创建自己的个人令牌（<code>kpm_…</code>），有效期 30、90、180 或 365 天，明文只显示一次。本人可以吊销自己的，admin 可以吊销任何人的；账号被停用、改密码或重置密码时，此人的全部令牌一起吊销。开启、关闭、创建、吊销都写审计。</li>
@@ -316,7 +323,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前仍是 v0.1.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
 <ul>
 <li><strong>安全发布。</strong>deploy.yml 可以跟随 Git、部署冻结、回滚后自动暂停、CI 闸门、受保护应用需第二人批准、排队期间配置变了就拒绝，以及部署后自动验证。见<a href="#safe-release">安全发布</a>。</li>
-<li><strong>只读 MCP。</strong>Claude Code、Cursor 等客户端用个人令牌（<code>kpm_…</code>）只读查询面板，默认关闭，由 admin 开启。见 <a href="#mcp">MCP（只读）</a>。</li>
+<li><strong>MCP。</strong>Claude Code、Cursor 等客户端用个人令牌（<code>kpm_…</code>）查询面板，默认关闭，由 admin 开启；按应用开启后还能提交部署和重启申请，在面板确认后才执行。见 <a href="#mcp">MCP</a>。</li>
 <li><strong>应用配置只有 admin 能改。</strong>developer 成员不能再修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态；解析 deploy.yml 的子进程不再继承面板的环境变量。见<a href="#roles">角色</a>。</li>
 <li><strong>SSH 主机指纹。</strong>首次连接记录主机指纹，变了就拒绝连接，admin 可在应用概览「主机指纹」里重置。见<a href="#security">安全边界</a>。</li>
 <li><strong>出站请求限制。</strong>通知、Git、镜像仓库和 S3 备份的请求拒绝连向云元数据和链路本地地址。见<a href="#outbound">面板会连接哪些外部服务</a>。</li>
