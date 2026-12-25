@@ -176,7 +176,7 @@
 <tbody>
 <tr><td>Deploy</td><td><code>kamal deploy --skip-push --version &lt;v&gt;</code></td><td>the confirm page (see <a href="#panel-deploy">Deploying from the panel</a>)</td></tr>
 <tr><td>Restart (all hosts, or one)</td><td><code>kamal app boot --version &lt;running&gt; [--hosts &lt;host&gt;]</code></td><td>dialog</td></tr>
-<tr><td>Start</td><td><code>kamal app start</code></td><td>dialog</td></tr>
+<tr><td>Start</td><td><code>kamal app start --version &lt;last version deployed&gt;</code></td><td>dialog</td></tr>
 <tr><td>Stop</td><td><code>kamal app stop</code></td><td>typed name</td></tr>
 <tr><td>Maintenance</td><td><code>kamal app maintenance</code> — kamal-proxy answers 503 until live; containers keep running</td><td>typed name</td></tr>
 <tr><td>Live</td><td><code>kamal app live</code></td><td>dialog</td></tr>
@@ -202,11 +202,11 @@
 <ol>
 <li>The app's <strong>Deploy</strong> tab lists the 15 newest commits on the branch (or tags, for tag-versioned apps) when a <a href="#git">Git connection</a> is set, each with its author, CI status, whether the image is in the registry, and which one is live. Without a connection — or when the Git provider is down — you type the version instead.</li>
 <li>A version whose CI failed or whose image is definitely missing can't be picked. Unknown CI or image status only warns: the panel may simply lack the credentials to ask.</li>
-<li>The confirm page shows the commits between the running version and the target, with a compare link, plus the roles and hosts affected; with a Git connection it also compares the stored deploy.yml with the repository's file at the target version (see <a href="#safe-release">Safe releases</a>). That page is the confirmation — no typed name, because you have just picked the version and seen what changes.</li>
+<li>The confirm page shows the commits between the running version and the target, with a compare link, plus the roles and hosts affected; with a Git connection it also compares the stored deploy.yml with the repository's file at the target version (see <a href="#safe-release">Safe releases</a>). That page is the confirmation — no typed name, because you have just picked the version and seen what changes. The confirm page also lists the pull / merge requests this deploy ships, read from merge and squash commit messages; rebase-merged ones can't be listed (available from the next release, see <a href="#next-release">On main, in the next release</a>).</li>
 <li>The deploy runs like any other action (lock check, audit, live output), with the freeze, pause and config-change checks repeated right before it runs, and is recorded in the deploy history as a panel deploy — failures included. The <strong>Deploys</strong> page lists recent deploys across all apps and is the entry point for a new one.</li>
 </ol>
 <h3 id="safe-release">Safe releases</h3>
-<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
+<p><em>Available since v0.2.0.</em></p>
 <p>Freezes, pauses and approvals only stop version-changing deploys; rollback always stays available.</p>
 <ul>
 <li><strong>deploy.yml follows Git.</strong> With a Git connection, the confirm page shows a text diff between the stored deploy.yml and the repository's file at the target version (the repository's ERB is not run). The path defaults to <code>config/deploy.yml</code>; a destination file is <code>deploy.&lt;destination&gt;.yml</code> next to it. An admin can turn on "Apply the repository's config on deploy": before every deploy the config at the target version replaces the stored one, and if it can't be read, is missing or doesn't parse, the deploy is refused. For a developer's deploy, a version whose config differs must already be merged into the default branch; otherwise it is refused and needs an admin to deploy it.</li>
@@ -215,11 +215,12 @@
 <li><strong>CI gate.</strong> The panel's generated pre-deploy hook first calls <code>GET /api/deploy_gate</code> with the app's reporting token: while frozen or paused it answers 423 with the reason and the hook stops the deploy; any other outcome — the panel unreachable or slow included — lets it proceed. <code>kamal rollback</code> skips the check. An older hook already in your project has no gate; copy the generated one again to get it.</li>
 <li><strong>Second-person approval.</strong> With "Deploys need a second person's approval" on (an admin sets it under "Release guardrails" on the app's edit page), a deploy started in the panel becomes a request, and runs only once someone other than the requester who may deploy the app approves it; the requester can withdraw it. If the app's config, hooks, secrets or config source change after the request, it can't be approved — reject it and request again. CI deploys don't go through approval.</li>
 <li><strong>Config changed while queued.</strong> A deploy queued from the panel compares deploy.yml, the destination overlay, hooks and secrets with what they were when it was queued, and doesn't run if any changed; start it again.</li>
+<li><strong>Deploy automatically after CI passes (available from the next release, see <a href="#next-release">On main, in the next release</a>).</strong> An admin turns on "Deploy automatically after CI passes" in the app's release guardrails (off by default): the panel checks the newest commit on the repository's default branch every minute and deploys it once its CI passed and its image is in the registry, as the admin who turned this on. Freezes and the pause after a rollback still block it; with "Deploys need a second person's approval" on, it becomes a waiting request instead. Each version is handled once, so a failed deploy or a manual rollback isn't retried until the next commit. Only for apps tagging images with the commit sha; not available on Gitee, which exposes no CI status. CI needs no SSH key and no secrets.</li>
 <li><strong>Post-deploy verification.</strong> After a deploy or rollback succeeds, the panel watches it for 10 minutes (the panel's <code>DEPLOY_VERIFY_MINUTES</code>, 1–240) and, from what it has already collected — status, alerts, resource usage — calls it healthy or suspicious. A suspicious deploy shows its reasons and a rollback button on the app page, the deploy history has a "Verification" column, and alert rules can use the "Suspicious after deploy" condition.</li>
 </ul>
 </section>
 <section><h2 id="git">Git integration</h2>
-<p>A Git connection is an admin-managed, read-only API token for one GitHub, GitLab or Gitee instance (self-hosted instances included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. A "check" button calls the provider with the token and tells you whose it is.</p>
+<p>A Git connection is an admin-managed, read-only API token for one GitHub, GitLab or Gitee instance (self-hosted instances included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. Write access is needed only for "Write panel deploy results back to GitHub Deployments / GitLab deployments" (available from the next release, see <a href="#next-release">On main, in the next release</a>): after a deploy or rollback the panel ran finishes, it records a deployment in the repository (environment = the destination, or production without one); a failure is only logged and never affects the deploy. GitHub needs a fine-grained token with Deployments read and write (a classic token needs repo), GitLab the api scope and at least Developer; Gitee has no deployments API. A "check" button calls the provider with the token and tells you whose it is.</p>
 <p>A self-hosted instance that uses a self-signed or company CA certificate can be given that CA (PEM, several allowed); it is trusted for that connection only. Changing the API address or the CA requires typing the token again, so a stored token is never sent under new trust settings.</p>
 <p>On an application, an admin picks the connection, the repository (<code>owner/repo</code> on GitHub, the full project path on GitLab), an optional branch, and the <strong>image version format</strong> CI tags images with — the full commit sha (Kamal's default), the short sha, or a Git tag. The panel passes that value to Kamal as <code>--version</code>.</p>
 <p>With a connection the panel shows commits, authors, CI status, image readiness and the changes between the live and target versions, and links versions in the deploy history to their commits. All of it is optional and degrades quietly: a provider outage turns the version list into "type a version"; it doesn't break the tab. Responses are cached briefly, so a page reload doesn't spend the token's quota twice. See <a href="#outbound">What the panel connects to</a> for how the token is protected.</p>
@@ -238,7 +239,7 @@
 <p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks or from deploying through the panel.</p>
 </section>
 <section><h2 id="mcp">MCP</h2>
-<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
+<p><em>Available since v0.2.0.</em></p>
 <p>AI clients such as Claude Code and Cursor can read the panel over MCP: apps and their status, recent deploys and action output, container logs, alerts, host metrics and the needs-attention list. There are 8 tools — <code>list_apps</code>, <code>get_app_status</code>, <code>list_deploys</code>, <code>get_action_run</code>, <code>search_logs</code>, <code>list_alerts</code>, <code>get_host_metrics</code>, <code>list_attention_items</code> — all of them read-only.</p>
 <p>Three more tools ask for changes: <code>request_deploy</code>, <code>request_restart</code> and <code>get_action_request</code>. They <strong>run nothing</strong>: they only add a request under "MCP requests waiting for confirmation" on the app's deploy tab, and the deploy or restart runs — the same way as when started from the panel — only after someone who may deploy clicks "Confirm and run" there. <code>get_action_request</code> reports a request's status; once confirmed, follow it with <code>get_action_run</code> to read the output. Prompt-injection text that slips in through logs therefore can't make an AI deploy on its own.</p>
 <ul>
@@ -308,8 +309,27 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <p>Once a day the panel prunes what it collects: status snapshots (keeping the latest, and the latest reachable one, per host), kamal-proxy routes, container and host metrics, and resolved alerts are kept for <strong>7 days</strong> by default — as far back as any chart or history view looks. Set <code>retention.days</code> (1–90) in the <a href="#collection">collection settings</a> to keep more or less. Pending and firing alerts are live state and are never pruned.</p>
 <p>Not pruned, on purpose: the <strong>audit log</strong> (undeletable by design) and the <strong>deploy history</strong>, a small, permanent record of what was released when that rollbacks and post-mortems rely on. Logs aren't stored at all; they are read from <code>docker logs</code> on demand.</p>
 </section>
-<section><h2 id="new">New in this release</h2>
-<p>These ship together with the current release. Each is covered briefly here; the panel's own screens explain the settings.</p>
+<section><h2 id="new">What's new</h2>
+<p>Each is covered briefly here; the panel's own screens explain the settings.</p>
+<h3 id="next-release">On main, in the next release</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is v0.2.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
+<ul>
+<li><strong>Deploy automatically after CI passes.</strong> Per app, off by default, admin-only; follows the default branch only, and freezes, the pause after a rollback and second-person approval still apply. See <a href="#safe-release">Safe releases</a>.</li>
+<li><strong>Pull / merge requests on the confirm page.</strong> The deploy confirm page lists the pull / merge requests the deploy ships. See <a href="#panel-deploy">Deploying from the panel</a>.</li>
+<li><strong>Deploy results written back to GitHub / GitLab.</strong> Turned on per Git connection, the results of deploys and rollbacks the panel ran are recorded as GitHub Deployments / GitLab deployments; the token needs deployment write access. See <a href="#git">Git integration</a>.</li>
+<li><strong>Start works after a stop.</strong> Start now starts the version last deployed (Kamal 2.12's <code>kamal app start</code> only starts containers of the given version); when the panel can't tell which version, the button is greyed out with the reason. Restart counts as a plain restart only for the one version running on every host; anything else is treated as a deploy, subject to freezes, pauses and approvals.</li>
+</ul>
+<h3 id="v0-2-0">v0.2.0</h3>
+<ul>
+<li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
+<li><strong>MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. Apps opened to it also take deploy and restart requests, which run only after someone confirms them in the panel. See <a href="#mcp">MCP</a>.</li>
+<li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
+<li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
+<li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>
+<li><strong>Login hardening.</strong> Rate limits per account on top of per IP; over HTTPS the session cookie is marked <code>Secure</code>.</li>
+<li><strong>Per-host SSH user.</strong> A host in <code>servers</code> can be written <code>user@host</code> to log in as that user; the port still comes from <code>ssh.port</code> (Kamal 2.12 ignores a port written on the host, and the panel reports the mismatch and how to fix it). Kamal can't parse IPv6 with a user name, so the panel refuses it.</li>
+</ul>
+<h3 id="v0-1-0">v0.1.0</h3>
 <ul>
 <li><strong>Deploy failures explained.</strong> When a deploy fails, the panel reads its output and shows the likely cause, a suggested fix and a command you can copy — next to the raw output, which is still there.</li>
 <li><strong>Notifications on flips.</strong> A rule notifies when its result flips from passing to failing and sends a recovery when it flips back, instead of on every evaluation round.</li>
@@ -318,16 +338,6 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <li><strong>Promote between destinations.</strong> Deploy the version running on one Kamal destination (say <code>staging</code>) to another (<code>production</code>) with <code>--skip-push</code>: the same image, no rebuild. It goes through the same confirm page, lock and audit as any deploy.</li>
 <li><strong>Accessory database backups.</strong> PostgreSQL, MySQL and MariaDB accessories are dumped inside their container over SSH, with the credentials already in its environment, gzipped and uploaded to S3-compatible storage (AWS S3, Cloudflare R2, MinIO, Aliyun OSS...) on a schedule, keeping as many copies as you choose. Download links last five minutes and are audited; the app page shows the command to restore. A “backup failed” alert rule is available.</li>
 <li><strong>A “needs attention” list</strong> on the overview for quieter problems (failing or overdue backups, certificates close to expiry, broken configs, channels that stopped delivering), a <strong>Monday summary</strong> to the notification channels that opt in, a <strong>public status page</strong> at <code>/status</code> for the apps you list (a public name, required when you publish, and state only, never hosts or versions), and a notice to admins when a newer panel release is out (<code>PANEL_UPDATE_CHECK=false</code> turns the check off).</li>
-</ul>
-<h3 id="next-release">On main, in the next release</h3>
-<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is still v0.1.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
-<ul>
-<li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
-<li><strong>MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. Apps opened to it also take deploy and restart requests, which run only after someone confirms them in the panel. See <a href="#mcp">MCP</a>.</li>
-<li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
-<li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
-<li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>
-<li><strong>Login hardening.</strong> Rate limits per account on top of per IP; over HTTPS the session cookie is marked <code>Secure</code>.</li>
 </ul>
 </section>
 <section><h2 id="not-doing">What it deliberately does not do</h2>
@@ -344,8 +354,8 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <td>The panel never touches your source code. It deploys versions CI has already built and pushed, with <code>kamal deploy --skip-push</code>.</td>
 </tr>
 <tr>
-<td>Deploying on its own</td>
-<td>Every deploy is started by a person — promoting a version from one destination to the next included. No deploy on push, no schedule.</td>
+<td>Deploying on its own by default, or on a schedule</td>
+<td>Deploys are started by a person by default — promoting a version from one destination to the next included. From the next release an app can turn on "Deploy automatically after CI passes", which follows the default branch only, with freezes, pauses and second-person approval still applying (see <a href="#safe-release">Safe releases</a>). No scheduled deploys.</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / arbitrary remote shell</td>
@@ -357,7 +367,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 </tr>
 <tr>
 <td>Writing to Git</td>
-<td>Git tokens are read-only; <code>deploy.yml</code> is pasted in by hand, or read from the repository when that is turned on; the panel never commits, tags or opens merge requests.</td>
+<td>Git tokens are read-only; <code>deploy.yml</code> is pasted in by hand, or read from the repository when that is turned on; the panel never commits, tags or opens merge requests. From the next release it can optionally record deploy results as GitHub Deployments / GitLab deployments, the only thing that needs write access (see <a href="#git">Git integration</a>).</td>
 </tr>
 <tr>
 <td>Kamal 1.x support</td>
