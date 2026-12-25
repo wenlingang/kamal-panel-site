@@ -176,7 +176,7 @@
 <tbody>
 <tr><td>发布</td><td><code>kamal deploy --skip-push --version &lt;v&gt;</code></td><td>确认页（见<a href="#panel-deploy">从面板发布</a>）</td></tr>
 <tr><td>重启（全部主机或单台）</td><td><code>kamal app boot --version &lt;当前版本&gt; [--hosts &lt;host&gt;]</code></td><td>对话框</td></tr>
-<tr><td>启动</td><td><code>kamal app start --version &lt;运行中或上次上线的版本&gt;</code>（下个版本起；v0.2.0 不带真实版本，停止后起不来）</td><td>对话框</td></tr>
+<tr><td>启动</td><td><code>kamal app start --version &lt;运行中或上次上线的版本&gt;</code>（v0.3.0 起；v0.2.0 不带真实版本，停止后起不来）</td><td>对话框</td></tr>
 <tr><td>停止</td><td><code>kamal app stop</code></td><td>手输应用名</td></tr>
 <tr><td>维护模式</td><td><code>kamal app maintenance</code> —— 在恢复上线前 kamal-proxy 一律返回 503，容器照常运行</td><td>手输应用名</td></tr>
 <tr><td>恢复上线</td><td><code>kamal app live</code></td><td>对话框</td></tr>
@@ -202,7 +202,7 @@
 <ol>
 <li>配置了 <a href="#git">Git 连接</a>时，应用的<strong>发布</strong>标签页会列出分支上最新的 15 个 commit（按 tag 打版本的应用则列 tag），每行带作者、CI 状态、镜像是否已在 registry、哪个是线上版本。没有连接——或者 Git 平台不可用——时，改为手动输入版本。</li>
 <li>CI 失败或镜像确定不存在的版本不能选。CI 或镜像状态未知只会给出提醒：面板可能只是没有查询所需的凭据。</li>
-<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机；有 Git 连接时，还会对比面板里存的 deploy.yml 与仓库在目标版本上的文件（见<a href="#safe-release">安全发布</a>）。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。确认页还会列出这次上线包含的 PR/MR（下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>），从合并或 squash 提交的信息里读出，rebase 合并或 squash 后改写过提交信息的列不出来。</li>
+<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机；有 Git 连接时，还会对比面板里存的 deploy.yml 与仓库在目标版本上的文件（见<a href="#safe-release">安全发布</a>）。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。确认页还会列出这次上线包含的 PR/MR（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>），从合并或 squash 提交的信息里读出，rebase 合并或 squash 后改写过提交信息的列不出来。</li>
 <li>发布和其他操作一样执行（检查锁、写审计、实时输出），执行前会再检查一次冻结、暂停和配置是否变过，并作为「面板发布」写入部署历史——失败的也会记录。<strong>发布</strong>页列出所有应用最近的部署，也是发起新发布的入口。</li>
 </ol>
 <h3 id="safe-release">安全发布</h3>
@@ -215,12 +215,12 @@
 <li><strong>CI 闸门。</strong>面板生成的 pre-deploy hook 会先用应用的上报 token 请求 <code>GET /api/deploy_gate</code>：冻结或暂停时返回 423 和原因，hook 中止部署；其他任何结果（包括面板连不上、超时）都放行。<code>kamal rollback</code> 跳过这一步。项目里已有的旧 hook 没有闸门，需要重新复制生成的 hook。</li>
 <li><strong>第二人批准。</strong>admin 在应用编辑页的「发布护栏」里打开「部署需要第二个人批准」后，从面板发起的部署先成为申请，由申请人以外、对该应用有部署权限的人批准后才执行，申请人可以撤回。申请之后应用的配置、hooks、secrets 或配置来源变了，就不能批准，需要驳回后重新申请。CI 部署不经过批准。</li>
 <li><strong>排队期间配置变了就拒绝。</strong>面板排队的部署在执行前会比对排队时的 deploy.yml、destination 覆盖、hooks 和 secrets，有变化就不执行，需要重新发起。</li>
-<li><strong>CI 通过后自动发布（下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>）。</strong>admin 在应用设置的「发布护栏」里打开「CI 通过后自动发布」（默认关闭）：面板每分钟查看仓库默认分支的最新提交，CI 通过且镜像已推到仓库就自动部署，以开启它的管理员身份执行；开启时最新提交还没上线的话会马上部署。冻结和回滚后暂停照常拦截，开了「部署需要第二个人批准」时改为生成待批申请。每个版本只处理一次，部署失败或手动回滚后不会重试，等下一个提交；开始前就被拦下的（比如部署锁被占）稍后再试。只支持按提交 sha 打镜像标签的应用；读不到 CI 状态的仓库（Gitee，或没有 CI 的仓库）用不了。CI 里不需要 SSH 私钥和 secrets。</li>
+<li><strong>CI 通过后自动发布（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>）。</strong>admin 在应用设置的「发布护栏」里打开「CI 通过后自动发布」（默认关闭）：面板每分钟查看仓库默认分支的最新提交，CI 通过且镜像已推到仓库就自动部署，以开启它的管理员身份执行；开启时最新提交还没上线的话会马上部署。冻结和回滚后暂停照常拦截，开了「部署需要第二个人批准」时改为生成待批申请。每个版本只处理一次，部署失败或手动回滚后不会重试，等下一个提交；开始前就被拦下的（比如部署锁被占）稍后再试。只支持按提交 sha 打镜像标签的应用；读不到 CI 状态的仓库（Gitee，或没有 CI 的仓库）用不了。CI 里不需要 SSH 私钥和 secrets。</li>
 <li><strong>部署后自动验证。</strong>部署或回滚成功后观察 10 分钟（面板环境变量 <code>DEPLOY_VERIFY_MINUTES</code>，1–240），只根据已经采集到的状态、告警和资源用量给出「健康」或「可疑」。可疑时应用页列出原因并给出回滚按钮，部署历史里有「发布后验证」一列；告警规则可以选「发布后验证可疑」条件。</li>
 </ul>
 </section>
 <section><h2 id="git">Git 集成</h2>
-<p>Git 连接是一个由 admin 管理的 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。默认只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。只有打开「把面板发布的结果回写到 GitHub Deployments / GitLab 部署记录」（下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>）时才需要写权限：面板执行的发布和回滚结束后，在仓库里记一条部署（环境名取 destination，没有时为 production），失败只记日志、不影响发布；GitHub 细粒度 token 勾 Deployments 读写（经典 token 要 repo），GitLab 要 api 权限且至少是 Developer，Gitee 没有部署接口。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
+<p>Git 连接是一个由 admin 管理的 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。默认只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。只有打开「把面板发布的结果回写到 GitHub Deployments / GitLab 部署记录」（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>）时才需要写权限：面板执行的发布和回滚结束后，在仓库里记一条部署（环境名取 destination，没有时为 production），失败只记日志、不影响发布；GitHub 细粒度 token 勾 Deployments 读写（经典 token 要 repo），GitLab 要 api 权限且至少是 Developer，Gitee 没有部署接口。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
 <p>私有部署实例如果用的是自签名或公司内部 CA 证书，可以把 CA（PEM 格式，可以多个）填进连接，只对这个连接生效。修改 API 地址或 CA 证书时必须重新输入 token，已保存的 token 不会在新的信任设置下发出去。</p>
 <p>在应用上，admin 选择连接、仓库（GitHub 上是 <code>owner/repo</code>，GitLab 上是完整项目路径）、可选的分支，以及 CI 给镜像打的<strong>版本格式</strong>——完整 commit sha（Kamal 默认）、短 sha 或 Git tag。面板把这个值作为 <code>--version</code> 交给 Kamal。</p>
 <p>有了连接，面板会显示 commit、作者、CI 状态、镜像是否就绪，以及线上版本与目标版本之间的改动，并把部署历史里的版本链接到对应 commit。这些都是可选的，出问题时安静降级：Git 平台不可用时，版本列表变成「手动输入版本」，标签页不会挂掉。响应会短暂缓存，刷新页面不会重复消耗 token 的配额。token 如何受保护，见<a href="#outbound">面板会连接哪些外部服务</a>。</p>
@@ -311,8 +311,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </section>
 <section><h2 id="new">各版本新增</h2>
 <p>这里只做简要说明，具体设置以面板界面上的说明为准。</p>
-<h3 id="next-release">已在 main、下个版本发布</h3>
-<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前是 v0.2.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
+<h3 id="v0-3-0">v0.3.0</h3>
 <ul>
 <li><strong>CI 通过后自动发布。</strong>按应用开启，默认关闭，只有 admin 能开；只跟默认分支，冻结、回滚后暂停和第二人批准照常生效。见<a href="#safe-release">安全发布</a>。</li>
 <li><strong>确认页列出 PR/MR。</strong>发布确认页列出这次上线包含的 PR/MR。见<a href="#panel-deploy">从面板发布</a>。</li>
@@ -355,7 +354,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </tr>
 <tr>
 <td>默认自动发布、定时发布</td>
-<td>发布默认由人发起——在 destination 之间晋升版本也一样。下个版本起可以按应用打开「CI 通过后自动发布」，只跟默认分支，冻结、暂停和第二人批准照常生效（见<a href="#safe-release">安全发布</a>）；没有定时发布。</td>
+<td>发布默认由人发起——在 destination 之间晋升版本也一样。v0.3.0 起可以按应用打开「CI 通过后自动发布」，只跟默认分支，冻结、暂停和第二人批准照常生效（见<a href="#safe-release">安全发布</a>）；没有定时发布。</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / 任意远程 shell</td>
@@ -367,7 +366,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </tr>
 <tr>
 <td>写 Git</td>
-<td>Git token 默认只读；<code>deploy.yml</code> 靠手工粘贴，或开启后从仓库读取；面板从不提交、打 tag 或创建合并请求。下个版本起可以选择把部署结果回写成 GitHub Deployments / GitLab 部署记录，只有这一项需要写权限（见 <a href="#git">Git 集成</a>）。</td>
+<td>Git token 默认只读；<code>deploy.yml</code> 靠手工粘贴，或开启后从仓库读取；面板从不提交、打 tag 或创建合并请求。v0.3.0 起可以选择把部署结果回写成 GitHub Deployments / GitLab 部署记录，只有这一项需要写权限（见 <a href="#git">Git 集成</a>）。</td>
 </tr>
 <tr>
 <td>支持 Kamal 1.x</td>
