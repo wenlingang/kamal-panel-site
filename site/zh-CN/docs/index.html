@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>文档 — kamal-panel</title>
-  <meta name="description" content="kamal-panel 的部署方法、安全边界、各角色的权限、操作与面板发布、Git 集成、日志、告警、资源监控、数据保留，以及本地开发。">
+  <meta name="description" content="kamal-panel 的部署方法、安全边界、各角色的权限、操作与面板发布、安全发布、Git 集成、MCP、日志、告警、资源监控、数据保留，以及本地开发。">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="en" href="../../docs/">
   <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
@@ -49,6 +49,7 @@
           <li><a href="#writes">面板是怎么执行写操作的</a></li>
           <li><a href="#git">Git 集成</a></li>
           <li><a href="#deploy-reporting">部署上报（可选）</a></li>
+          <li><a href="#mcp">MCP</a></li>
           <li><a href="#logs">日志</a></li>
           <li><a href="#alerts">告警与通知</a></li>
           <li><a href="#metrics">资源监控</a></li>
@@ -79,17 +80,26 @@
 <p><strong>面板的安全级别，等于它所管理的每一台服务器的安全级别。</strong>任何能访问到面板并读到它数据库的人，都可以间接地操作你的基础设施——包括往上面发布。请把它当作一把 SSH 私钥来对待。</p>
 </blockquote>
 <ul>
-<li><strong>每个页面都要求已登录用户。</strong> 共有三种角色 —— <strong>admin</strong>、<strong>developer</strong> 和 <strong>ops</strong>，见<a href="#roles">角色</a>一节。<code>POST /apps</code>（「添加应用」接口）、凭据、Git 连接、通知渠道、告警规则和人员管理都需要 <strong>admin</strong>；发布和操作要求 admin，或者是该应用的 developer 成员。第一个账号怎么创建，见<a href="#first-admin">第一个 admin 账号</a>。SSO 不在本项目范围内。</li>
-<li><strong>添加一个应用等于执行代码，而不是填配置。</strong> 解析粘贴进来的 <code>deploy.yml</code> 需要先求值 ERB，再对结果做 <code>YAML.unsafe_load</code> —— Kamal 自己就是这么做的，想保留 ERB 支持就绕不开。本面板把这段解析放在一个隔离的、限制了资源和时间的子进程里执行，但现实后果不变：<strong>任何能向这个面板提交 <code>deploy.yml</code> 的人，都能在面板所在的主机上运行任意 Ruby 代码。</strong> 不要让不受信任的用户接触到「添加应用」表单。</li>
+<li><strong>每个页面都要求已登录用户。</strong> 共有三种角色 —— <strong>admin</strong>、<strong>developer</strong> 和 <strong>ops</strong>，见<a href="#roles">角色</a>一节。<code>POST /apps</code>（「添加应用」接口）、修改应用配置、凭据、Git 连接、通知渠道、告警规则、部署冻结和人员管理都需要 <strong>admin</strong>；发布和操作要求 admin，或者是该应用的 developer 成员。第一个账号怎么创建，见<a href="#first-admin">第一个 admin 账号</a>。SSO 不在本项目范围内。</li>
+<li><strong>提交应用配置等于执行代码，而不是填配置。</strong> 解析 <code>deploy.yml</code> 需要先求值 ERB，再对结果做 <code>YAML.unsafe_load</code> —— Kamal 自己就是这么做的，想保留 ERB 支持就绕不开；<code>.kamal/secrets</code> 和 hooks 也会在面板主机上执行。解析和 <code>kamal</code> 子进程有超时限制，不继承面板的环境变量（ERB 读不到 <code>SECRET_KEY_BASE</code>、<code>AR_ENCRYPTION_*</code>），但它们和面板是同一个系统用户，不是沙箱：<strong>能提交 <code>deploy.yml</code>、destination 覆盖、secrets 或 hooks 的人，就能在面板所在的主机上运行任意代码。</strong> 能提交的只有：
+<ul>
+<li><strong>admin</strong> —— 添加应用、在应用编辑页修改这些配置。developer 成员不能改（见<a href="#roles">角色</a>）。</li>
+<li>应用打开了<a href="#safe-release">「部署时应用仓库里的配置」</a>时，<strong>能向仓库推送代码的人</strong>：admin 发布时采纳目标版本上的配置；developer 发布时，配置与面板不同的版本必须已经合进仓库默认分支才会被采纳，否则拒绝发布。</li>
+</ul>
+</li>
 <li>SSH 私钥、registry 密码、Git token 和通知目标在库中都是加密存储的（Rails 8 的 Active Record encryption），并且是<strong>只写</strong>的：界面永远不会展示或下载已存储的密钥——只显示指纹、token 的末几位，或 webhook 地址的协议和主机名——而且只能整体替换。</li>
+<li><strong>SSH 主机指纹首次信任。</strong>面板自己的 SSH 连接（状态与指标采集、日志、部署锁检查、备份）第一次连接某台主机时记下它的公钥指纹，之后指纹变了就拒绝连接，并提示可能有人冒充这台主机。主机重装或换过密钥后，由 admin 在应用概览的「主机指纹」里重置（写入审计），下次连接记录新指纹。<code>kamal</code> 命令（发布和各项操作）自己的 SSH 连接不归这里管。</li>
+<li><strong>登录限速。</strong>每个 IP 3 分钟内最多 10 次登录尝试；同一账号 15 分钟内失败 20 次后，换 IP 也不能再试。成功登录过这个账号的浏览器单独计数，别人猜密码锁不住账号本人。通过 HTTPS 访问时，会话 cookie 带 <code>Secure</code>。</li>
 </ul>
 <h3 id="outbound">面板会连接哪些外部服务</h3>
-<p>除了 SSH 到你的主机，面板还会主动发起 HTTPS 请求。这些请求都经过同一个客户端，超时 5 秒；用到的凭据都只有 admin 能管理：</p>
+<p>除了 SSH 到你的主机，面板还会主动发起 HTTPS 请求。这些请求都经过同一个客户端，默认超时 5 秒；用到的凭据都只有 admin 能管理：</p>
 <ul>
-<li><strong>Git 平台</strong>（GitHub、GitLab、自建 GitLab）—— 为发布标签页读取 commit、tag、CI 状态和对比，使用只读 token。token 每次调用都会发往连接的 API 地址，所以<strong>修改这个地址必须重新填写 token</strong>：已存的 token 永远不会被发往新地址，哪怕操作者拿到了编辑表单（比如 admin 会话被劫持）。</li>
-<li><strong>你的镜像 registry</strong> —— 对列表里的每个版本发一次 Docker Registry v2 manifest 请求，判断镜像是否就绪。应用的 registry 凭据<strong>只会发往它登记的那台 server</strong>：<code>deploy.yml</code> 应用成员可以修改，没有这层限制的话，把 <code>registry.server</code> 指到别处就能把密码交给那台主机。不匹配或没有凭据时匿名探测，结果仅供参考——永远不会阻止发布。凭据从不走明文 HTTP。</li>
+<li><strong>Git 平台</strong>（GitHub、GitLab、Gitee，含私有部署）—— 为发布标签页读取 commit、tag、CI 状态、对比和仓库里的 deploy.yml，使用只读 token。token 每次调用都会发往连接的 API 地址，所以<strong>修改这个地址必须重新填写 token</strong>：已存的 token 永远不会被发往新地址，哪怕操作者拿到了编辑表单（比如 admin 会话被劫持）。</li>
+<li><strong>你的镜像 registry</strong> —— 对列表里的每个版本发一次 Docker Registry v2 manifest 请求，判断镜像是否就绪。应用的 registry 凭据<strong>只会发往它登记的那台 server</strong>：不匹配或没有凭据时匿名探测，结果仅供参考——探测永远不会阻止发布；但凭据登记了地址而 <code>deploy.yml</code> 的 <code>registry.server</code> 指向别处时，发布会直接报错，不会把密码交给 Kamal。凭据从不走明文 HTTP。</li>
 <li><strong>通知渠道</strong> —— webhook、飞书和 Slack 的地址（只允许 HTTPS），以及发邮件用的 SMTP。webhook 地址本身就是凭据，所以加密存储、打码显示。投递或「发送测试」失败时，面板<strong>只回传 HTTP 状态码</strong>，从不回显响应内容：目标是 admin 填的地址，可能指向内网，把那边的回应原样显示出来，等于让测试按钮变成读取内网页面的工具。</li>
+<li><strong>S3 兼容存储</strong> —— 上传和清理 accessory 数据库备份，使用 admin 在备份设置里填写的访问密钥。</li>
 </ul>
+<p>以上出站请求都<strong>拒绝连向云元数据和链路本地地址</strong>：<code>169.254.0.0/16</code>（AWS、GCP、Azure、腾讯云的元数据）、<code>100.100.100.200</code>（阿里云元数据）、<code>0.0.0.0/8</code>、<code>fe80::/10</code>、<code>fd00:ec2::254</code>，包括十进制、十六进制、IPv4-mapped、NAT64 等写法。域名在连上之后按实际对端地址检查。内网和回环地址照常可用：自建 GitLab、局域网 MinIO、内网 webhook 不受影响。配了 HTTP 代理时由代理解析域名，面板只能拦下直接写成 IP 的地址。</p>
 <p>主机监控数据<strong>按应用</strong>存储：被多个应用共用的主机由每个应用各采集一次，这样任何应用都不会读到由另一个应用的 SSH 配置产生的数据。</p>
 </section>
 <section><h2 id="deploy">部署面板</h2>
@@ -134,8 +144,8 @@
 <section><h2 id="roles">角色</h2>
 <p>所有已登录用户都能看到所有应用、总览、部署历史、资源监控、告警和告警规则，区别在于能<em>做</em>什么。</p>
 <ul>
-<li><strong>admin</strong> —— 全部权限：添加、编辑和停用应用；管理 SSH 与 registry 凭据、Git 连接、通知渠道、告警规则和人员；给应用分配凭据和成员；对任意应用发布、查日志、执行任意操作。</li>
-<li><strong>developer</strong> —— 可以发布、查日志、执行全部操作（重启、停止、启动、维护/恢复上线、回滚、accessory 与 proxy 重启、prune、强制解锁）以及重新生成上报 token，但<strong>仅限于自己是成员的那些应用</strong>。成员关系由 admin 按应用逐个指派。在自己不属于的应用上，developer 只有只读视图——而且看不了日志。</li>
+<li><strong>admin</strong> —— 全部权限：添加、编辑和停用应用，修改应用配置（deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态）；管理 SSH 与 registry 凭据、Git 连接、通知渠道、告警规则、部署冻结和人员；给应用分配凭据和成员、打开第二人批准和「部署时应用仓库里的配置」；开启 MCP；重置主机指纹；对任意应用发布、查日志、执行任意操作。</li>
+<li><strong>developer</strong> —— 可以发布、查日志、执行全部操作（重启、停止、启动、维护/恢复上线、回滚、accessory 与 proxy 重启、prune、强制解锁）以及重新生成上报 token、恢复回滚后暂停的部署、批准别人的部署申请，但<strong>仅限于自己是成员的那些应用</strong>。成员关系由 admin 按应用逐个指派。在应用编辑页只能改名称、分支和版本格式；deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态只有 admin 能改。在自己不属于的应用上，developer 只有只读视图——而且看不了日志。</li>
 <li><strong>ops</strong> —— 全局只读，另外可以查看任意应用的<strong>日志</strong>（日志页、日志标签页和不做变更的日志动作）。不能发布，也不能执行任何会改变状态的操作。</li>
 </ul>
 <div class="table-wrap"><table>
@@ -146,12 +156,13 @@
 <tr><td>看状态、历史、监控、告警</td><td>可以</td><td>可以</td><td>可以</td><td>可以</td></tr>
 <tr><td>查日志</td><td>可以</td><td>可以</td><td>不可以</td><td>可以</td></tr>
 <tr><td>发布、回滚、执行操作</td><td>可以</td><td>可以</td><td>不可以</td><td>不可以</td></tr>
-<tr><td>添加应用，管理凭据、Git 连接、通知渠道、告警规则、人员</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
+<tr><td>修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
+<tr><td>添加应用，管理凭据、Git 连接、通知渠道、告警规则、部署冻结、人员</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
 </tbody>
 </table></div>
 <p>操作按钮始终显示：用不了的时候——没有权限、应用没配 SSH 私钥、Kamal 部署锁被占用——按钮置灰并说明原因，没人需要去猜。只有 admin 能用的设置页（人员、凭据、Git、通知）对其他角色不出现在导航里。已停用的应用不接受任何人的发布和操作，admin 也不行。</p>
 <blockquote>
-<p><strong>添加应用等价于在面板自己的主机上执行代码。</strong> 粘贴进来的 <code>deploy.yml</code> 会被 ERB 求值（见<a href="#security">安全边界</a>），这也正是该接口仅限 admin 的原因。</p>
+<p><strong>添加应用、修改应用配置等价于在面板自己的主机上执行代码。</strong> <code>deploy.yml</code> 会被 ERB 求值，secrets 和 hooks 也会被执行（见<a href="#security">安全边界</a>），这也正是它们仅限 admin 的原因。</p>
 </blockquote>
 <p>破坏性操作光有角色还不够：提交前会先列出受影响的主机和角色，影响最大的几个还要求你手动输入应用名称（见<a href="#writes">下一节</a>）。每一次操作和发布都会在<strong>执行之前</strong>先写入审计日志（状态 <code>pending</code>），并且这份日志既无法从界面删除，也无法通过 Active Record 删除。</p>
 </section>
@@ -191,9 +202,21 @@
 <ol>
 <li>配置了 <a href="#git">Git 连接</a>时，应用的<strong>发布</strong>标签页会列出分支上最新的 15 个 commit（按 tag 打版本的应用则列 tag），每行带作者、CI 状态、镜像是否已在 registry、哪个是线上版本。没有连接——或者 Git 平台不可用——时，改为手动输入版本。</li>
 <li>CI 失败或镜像确定不存在的版本不能选。CI 或镜像状态未知只会给出提醒：面板可能只是没有查询所需的凭据。</li>
-<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。</li>
-<li>发布和其他操作一样执行（检查锁、写审计、实时输出），并作为「面板发布」写入部署历史——失败的也会记录。<strong>发布</strong>页列出所有应用最近的部署，也是发起新发布的入口。</li>
+<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机；有 Git 连接时，还会对比面板里存的 deploy.yml 与仓库在目标版本上的文件（见<a href="#safe-release">安全发布</a>）。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。</li>
+<li>发布和其他操作一样执行（检查锁、写审计、实时输出），执行前会再检查一次冻结、暂停和配置是否变过，并作为「面板发布」写入部署历史——失败的也会记录。<strong>发布</strong>页列出所有应用最近的部署，也是发起新发布的入口。</li>
 </ol>
+<h3 id="safe-release">安全发布</h3>
+<p><em>下个版本起可用，当前 latest 镜像还没有（见<a href="#next-release">已在 main、下个版本发布</a>）。</em></p>
+<p>冻结、暂停和批准只拦改变版本的部署，回滚始终可用。</p>
+<ul>
+<li><strong>deploy.yml 跟随 Git。</strong>应用配置了 Git 连接时，确认页会把面板里存的 deploy.yml 和仓库在目标版本上的文件做文本对比（不执行仓库里的 ERB）。路径默认 <code>config/deploy.yml</code>，destination 文件取同目录下的 <code>deploy.&lt;destination&gt;.yml</code>。admin 可以打开「部署时应用仓库里的配置」：每次部署前用目标版本上的配置替换面板里存的那份，读不到、文件缺失或解析失败就拒绝部署。developer 发布时，配置有变化的版本必须已经合进仓库默认分支，否则拒绝，需要 admin 发布。</li>
+<li><strong>部署冻结。</strong>admin 在<strong>发布</strong>页的「部署冻结」里冻结某个应用或全部应用，可以立即或预约开始，持续一段时间或直到手动结束。冻结期间面板里的部署被拒绝，装了面板生成的 pre-deploy hook 的 CI 部署也会在开始前停下。</li>
+<li><strong>回滚后暂停。</strong>在面板里回滚成功，或者 CI、本机执行的 <code>kamal rollback</code> 经 post-deploy hook 上报成功后，这个应用的部署自动暂停，直到有部署权限的人在应用页点「恢复部署」（写入审计）。</li>
+<li><strong>CI 闸门。</strong>面板生成的 pre-deploy hook 会先用应用的上报 token 请求 <code>GET /api/deploy_gate</code>：冻结或暂停时返回 423 和原因，hook 中止部署；其他任何结果（包括面板连不上、超时）都放行。<code>kamal rollback</code> 跳过这一步。项目里已有的旧 hook 没有闸门，需要重新复制生成的 hook。</li>
+<li><strong>第二人批准。</strong>admin 在应用编辑页的「发布护栏」里打开「部署需要第二个人批准」后，从面板发起的部署先成为申请，由申请人以外、对该应用有部署权限的人批准后才执行，申请人可以撤回。申请之后应用的配置、hooks、secrets 或配置来源变了，就不能批准，需要驳回后重新申请。CI 部署不经过批准。</li>
+<li><strong>排队期间配置变了就拒绝。</strong>面板排队的部署在执行前会比对排队时的 deploy.yml、destination 覆盖、hooks 和 secrets，有变化就不执行，需要重新发起。</li>
+<li><strong>部署后自动验证。</strong>部署或回滚成功后观察 10 分钟（面板环境变量 <code>DEPLOY_VERIFY_MINUTES</code>，1–240），只根据已经采集到的状态、告警和资源用量给出「健康」或「可疑」。可疑时应用页列出原因并给出回滚按钮，部署历史里有「发布后验证」一列；告警规则可以选「发布后验证可疑」条件。</li>
+</ul>
 </section>
 <section><h2 id="git">Git 集成</h2>
 <p>Git 连接是一个由 admin 管理的只读 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
@@ -203,7 +226,7 @@
 </section>
 <section><h2 id="deploy-reporting">部署上报（可选）</h2>
 <p>从面板发起的发布会自动记录。仍然从 CI 或工作机执行的部署则不会——SSH 轮询能回答「现在跑着什么」，但回答不了「这是谁部署的、什么时候、上一次是不是失败了」。一次失败的部署不会改变正在运行的版本，所以轮询根本看不到任何变化。</p>
-<p>Kamal 在部署过程中本来就会执行你的 <code>.kamal/hooks/*</code>，并传给它们 <code>KAMAL_SERVICE</code>、 <code>KAMAL_VERSION</code>、<code>KAMAL_PERFORMER</code>、<code>KAMAL_DESTINATION</code>、<code>KAMAL_RECORDED_AT</code> 和 <code>KAMAL_COMMAND</code>。面板会在每个应用的详情页为你生成两段 <code>curl</code> 片段 —— 一段给 <code>pre-deploy</code>，一段给 <code>post-deploy</code> —— 并把它们上报的内容存为部署历史，和面板自己的发布放在一起。</p>
+<p>Kamal 在部署过程中本来就会执行你的 <code>.kamal/hooks/*</code>，并传给它们 <code>KAMAL_SERVICE</code>、 <code>KAMAL_VERSION</code>、<code>KAMAL_PERFORMER</code>、<code>KAMAL_DESTINATION</code>、<code>KAMAL_RECORDED_AT</code> 和 <code>KAMAL_COMMAND</code>。面板会在每个应用的详情页为你生成两段 <code>curl</code> 片段 —— 一段给 <code>pre-deploy</code>，一段给 <code>post-deploy</code> —— 并把它们上报的内容存为部署历史，和面板自己的发布放在一起。pre-deploy 片段还带有 <a href="#safe-release">CI 闸门</a>：只有面板明确返回 423（冻结或暂停）时才中止部署。</p>
 <p><strong>这一步是可选的。</strong> 不做也不影响其他功能，只是拿不到面板之外那些部署的历史，面板也无法告诉你「这个版本被上报为已部署，但从来没在任何机器上出现过」。</p>
 <p>生成的片段里有两点不可妥协，你做任何修改后都应该检查它们还在：</p>
 <ul>
@@ -213,6 +236,29 @@
 <p>上报 token 按应用维度生成，并且<strong>只显示一次</strong>，就在生成的那一刻；面板只存它的 SHA256 摘要，无法再次展示给你。重新生成会立即使上一个失效。</p>
 <p>当上报说某个版本部署成功、但 90 秒内没有观测到任何机器在运行它时，面板会在应用页面上直接说明这一点，而不是在两个信息源之间挑一个来相信。一旦观测到该版本，警告会自动消失，但历史记录里会保留这段延迟 —— 这样「每次部署都要四分钟才真正生效」这种规律才能被看见。</p>
 <p>即使不配置钩子，你也能拿到<em>一部分</em>历史：每次轮询都会比对各台主机上运行的版本，当它们全部收敛到一个与上次不同的版本时，面板会把这记录为一次推断出的部署。这能给你「有东西被部署了，以及时间」—— 但没有执行人、没有命令、也没有失败的部署，因为失败的部署不会改变正在运行的版本。这三样只能来自钩子，或者通过面板发布。</p>
+</section>
+<section><h2 id="mcp">MCP</h2>
+<p><em>下个版本起可用，当前 latest 镜像还没有（见<a href="#next-release">已在 main、下个版本发布</a>）。</em></p>
+<p>Claude Code、Cursor 等 AI 客户端可以通过 MCP 只读查询面板：应用和状态、最近的部署与操作输出、容器日志、告警、主机指标，以及「需要处理」清单。共 8 个工具：<code>list_apps</code>、<code>get_app_status</code>、<code>list_deploys</code>、<code>get_action_run</code>、<code>search_logs</code>、<code>list_alerts</code>、<code>get_host_metrics</code>、<code>list_attention_items</code>，都是只读的。</p>
+<p>另有 3 个申请类工具：<code>request_deploy</code>、<code>request_restart</code> 和 <code>get_action_request</code>。它们<strong>不执行任何东西</strong>，只在应用的部署页「等待确认的 MCP 申请」里生成一条申请，要有部署权限的人在面板里点「确认执行」后，才按面板发起时的原路径部署或重启；<code>get_action_request</code> 查申请状态，确认后可以接 <code>get_action_run</code> 看执行输出。这样日志里混进的提示注入文本也没法让 AI 自己触发部署。</p>
+<ul>
+<li>按应用开启：admin 在应用设置的「发布护栏」里打开「允许 MCP 提交部署和重启申请」，默认关闭，没开的应用调用会直接报错。</li>
+<li>令牌本人要有该应用的部署权限；部署冻结、回滚后暂停照常拦截；重启只能重启所有主机都在跑的同一个版本；每个应用同时只能有一条等待中的 MCP 申请。</li>
+<li>申请人可以确认自己经 MCP 提交的申请；应用开了「部署需要第二个人批准」时，仍要申请人以外的人确认。确认时会再检查一次配置、hooks、secrets 是否变了，以及冻结、暂停和要重启的版本。</li>
+<li>关闭面板 MCP、关闭该应用的开关、吊销令牌或申请人被移出应用后，等待中的申请只能驳回。提交、确认、驳回都写审计。</li>
+</ul>
+<ol>
+<li><strong>开启。</strong>默认关闭，关闭时 <code>/mcp</code> 对所有请求返回 404。admin 在账户菜单 → <strong>API 令牌（MCP）</strong>里开启。</li>
+<li><strong>创建令牌。</strong>每个人在同一页创建自己的个人令牌（<code>kpm_…</code>），有效期 30、90、180 或 365 天，明文只显示一次。本人可以吊销自己的，admin 可以吊销任何人的；账号被停用、改密码或重置密码时，此人的全部令牌一起吊销。开启、关闭、创建、吊销都写审计。</li>
+<li><strong>接入客户端。</strong>Claude Code：
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">claude</span> mcp add <span class="at">--transport</span> http kamal-panel https://panel.example.com/mcp <span class="dt">\</span>
+  <span class="at">--header</span> <span class="st">"Authorization: Bearer kpm_..."</span></code></pre></div>
+Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git：
+<div class="sourceCode"><pre class="sourceCode json"><code>{"mcpServers": {"kamal-panel": {"url": "https://panel.example.com/mcp", "headers": {"Authorization": "Bearer kpm_..."}}}}</code></pre></div>
+</li>
+</ol>
+<p>令牌以本人身份查询，范围与本人的角色在页面上能看到的一致：看不了某个应用日志的人，用 <code>search_logs</code> 也查不了。<code>search_logs</code> 每人每 2 秒最多一次，每次最多返回 500 行；每个令牌每分钟最多 60 次请求，每个 IP 300 次。</p>
+<p><strong>不会返回：</strong>deploy.yml 和 destination 配置、<code>.kamal/secrets</code>、hooks、SSH 私钥和各类凭据、Git token、通知渠道地址、备份存储密钥、上报 token；配置解析错误、告警里的错误和主机采集错误也不带原文。日志行和 kamal 命令输出来自你的应用，原样返回，可能包含应用自己打出的敏感内容或针对 AI 的提示注入文本。</p>
 </section>
 <section><h2 id="logs">日志</h2>
 <p><strong>日志</strong>页（以及每个应用的日志标签页）实时查询容器日志；面板不收集、不存储日志。可以选择：</p>
@@ -271,7 +317,17 @@
 <li><strong>证书到期告警。</strong>面板每小时读取一次应用所有 HTTPS 域名（<code>proxy.ssl</code>）的证书；「证书即将到期」规则在到期前指定天数触发（默认 14 天）。</li>
 <li><strong>在 destination 之间晋升版本。</strong>把某个 Kamal destination（比如 <code>staging</code>）上运行的版本，用 <code>--skip-push</code> 发布到另一个（<code>production</code>）：同一个镜像，不重新构建；和普通发布一样有确认页、锁和审计。</li>
 <li><strong>accessory 数据库定时备份。</strong>PostgreSQL、MySQL、MariaDB 类型的 accessory 通过 SSH 在容器内导出，使用容器环境变量里已有的账号密码，gzip 压缩后按计划上传到 S3 兼容存储（AWS S3、Cloudflare R2、MinIO、阿里云 OSS 等），保留份数可设。下载链接 5 分钟有效并记入审计；应用页给出恢复命令。另有「备份失败」告警条件。</li>
-<li>总览页的<strong>「需要处理」清单</strong>，汇总那些不会自己好的问题（备份失败或逾期、证书快到期、配置无法解析、通知渠道发不出去）；<strong>每周一摘要</strong>，发到勾选了它的通知渠道；<strong>公开状态页</strong>，地址 <code>/status</code>，只展示你挑选的应用的名称和状态，不会出现主机或版本；以及面板有新版本时给管理员的提示（设置 <code>PANEL_UPDATE_CHECK=false</code> 可关闭检查）。</li>
+<li>总览页的<strong>「需要处理」清单</strong>，汇总那些不会自己好的问题（备份失败或逾期、证书快到期、配置无法解析、通知渠道发不出去）；<strong>每周一摘要</strong>，发到勾选了它的通知渠道；<strong>公开状态页</strong>，地址 <code>/status</code>，只展示你挑选的应用的公开名称（公开时必须填写）和状态，不会出现主机或版本；以及面板有新版本时给管理员的提示（设置 <code>PANEL_UPDATE_CHECK=false</code> 可关闭检查）。</li>
+</ul>
+<h3 id="next-release">已在 main、下个版本发布</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前仍是 v0.1.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
+<ul>
+<li><strong>安全发布。</strong>deploy.yml 可以跟随 Git、部署冻结、回滚后自动暂停、CI 闸门、受保护应用需第二人批准、排队期间配置变了就拒绝，以及部署后自动验证。见<a href="#safe-release">安全发布</a>。</li>
+<li><strong>MCP。</strong>Claude Code、Cursor 等客户端用个人令牌（<code>kpm_…</code>）查询面板，默认关闭，由 admin 开启；按应用开启后还能提交部署和重启申请，在面板确认后才执行。见 <a href="#mcp">MCP</a>。</li>
+<li><strong>应用配置只有 admin 能改。</strong>developer 成员不能再修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态；解析 deploy.yml 的子进程不再继承面板的环境变量。见<a href="#roles">角色</a>。</li>
+<li><strong>SSH 主机指纹。</strong>首次连接记录主机指纹，变了就拒绝连接，admin 可在应用概览「主机指纹」里重置。见<a href="#security">安全边界</a>。</li>
+<li><strong>出站请求限制。</strong>通知、Git、镜像仓库和 S3 备份的请求拒绝连向云元数据和链路本地地址。见<a href="#outbound">面板会连接哪些外部服务</a>。</li>
+<li><strong>登录加固。</strong>除按 IP 限速外再按账号限速；经 HTTPS 访问时会话 cookie 带 <code>Secure</code>。</li>
 </ul>
 </section>
 <section><h2 id="not-doing">刻意不做的事</h2>
@@ -301,7 +357,7 @@
 </tr>
 <tr>
 <td>写 Git</td>
-<td>Git token 是只读的，<code>deploy.yml</code> 靠手工粘贴；面板从不提交、打 tag 或创建合并请求。</td>
+<td>Git token 是只读的；<code>deploy.yml</code> 靠手工粘贴，或开启后从仓库读取；面板从不提交、打 tag 或创建合并请求。</td>
 </tr>
 <tr>
 <td>支持 Kamal 1.x</td>

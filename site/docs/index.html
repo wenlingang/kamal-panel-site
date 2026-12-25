@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Documentation — kamal-panel</title>
-  <meta name="description" content="How to deploy kamal-panel, its security posture, what each role may do, actions and panel deploys, Git integration, logs, alerts, metrics, data retention and local development.">
+  <meta name="description" content="How to deploy kamal-panel, its security posture, what each role may do, actions and panel deploys, safe releases, Git integration, MCP, logs, alerts, metrics, data retention and local development.">
   <meta name="color-scheme" content="light dark">
   <link rel="alternate" hreflang="zh-CN" href="../zh-CN/docs/">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -49,6 +49,7 @@
           <li><a href="#writes">How the panel performs write operations</a></li>
           <li><a href="#git">Git integration</a></li>
           <li><a href="#deploy-reporting">Deploy reporting (optional)</a></li>
+          <li><a href="#mcp">MCP</a></li>
           <li><a href="#logs">Logs</a></li>
           <li><a href="#alerts">Alerts and notifications</a></li>
           <li><a href="#metrics">Resource metrics</a></li>
@@ -79,17 +80,26 @@
 <p><strong>The panel's security level equals the security level of every server it manages.</strong> Anyone who can reach the panel and read its database can, transitively, act on your infrastructure — including deploying to it. Treat it with the same care as an SSH private key.</p>
 </blockquote>
 <ul>
-<li><strong>Every page requires a signed-in user.</strong> There are three roles — <strong>admin</strong>, <strong>developer</strong> and <strong>ops</strong> — see <a href="#roles">Roles</a>. <code>POST /apps</code> (the "add an application" endpoint), credentials, Git connections, notification channels, alert rules and people all require <strong>admin</strong>; deploys and actions require admin, or developer membership on that application. See <a href="#first-admin">The first admin account</a> for how to create it. SSO is out of scope.</li>
-<li><strong>Adding an Application is code execution, not configuration.</strong> Parsing a pasted <code>deploy.yml</code> requires evaluating ERB and then <code>YAML.unsafe_load</code>-ing the result — that's how Kamal itself works, and there's no way around it without losing ERB support. This panel does that parsing in an isolated, resource- and time-limited subprocess rather than in the web or job process, but the practical consequence stands: <strong>anyone who can submit a <code>deploy.yml</code> to this panel can run arbitrary Ruby on the host it's deployed on.</strong> Don't let untrusted users near the "add application" form.</li>
+<li><strong>Every page requires a signed-in user.</strong> There are three roles — <strong>admin</strong>, <strong>developer</strong> and <strong>ops</strong> — see <a href="#roles">Roles</a>. <code>POST /apps</code> (the "add an application" endpoint), changing an app's configuration, credentials, Git connections, notification channels, alert rules, deploy freezes and people all require <strong>admin</strong>; deploys and actions require admin, or developer membership on that application. See <a href="#first-admin">The first admin account</a> for how to create it. SSO is out of scope.</li>
+<li><strong>Submitting an app's configuration is code execution, not configuration.</strong> Parsing a <code>deploy.yml</code> requires evaluating ERB and then <code>YAML.unsafe_load</code>-ing the result — that's how Kamal itself works, and there's no way around it without losing ERB support; <code>.kamal/secrets</code> and hooks run on the panel host too. The parsing and <code>kamal</code> subprocesses run under a timeout and don't inherit the panel's environment (ERB can't read <code>SECRET_KEY_BASE</code> or <code>AR_ENCRYPTION_*</code>), but they run as the same system user as the panel and are not a sandbox: <strong>anyone who can submit a <code>deploy.yml</code>, destination overlay, secrets or hooks can run arbitrary code on the panel's host.</strong> Only these can:
+<ul>
+<li><strong>admins</strong> — adding an app, and editing those fields on its edit page. Developer members can't (see <a href="#roles">Roles</a>).</li>
+<li>when an app has <a href="#safe-release">"Apply the repository's config on deploy"</a> on, <strong>anyone who can push to the repository</strong>: an admin's deploy adopts the config at the target version; a developer's deploy adopts a config that differs from the panel's only if that version is already merged into the default branch, and is refused otherwise.</li>
+</ul>
+</li>
 <li>SSH private keys, registry passwords, Git tokens and notification targets are encrypted at rest (Rails 8 Active Record encryption) and are <strong>write-only</strong>: the UI never displays or downloads a stored secret — only a fingerprint, the last few characters of a token, or the scheme and host of a webhook URL — and a secret is only ever replaced as a whole.</li>
+<li><strong>SSH host keys, trusted on first use.</strong> The panel's own SSH connections (status and metrics collection, logs, deploy-lock checks, backups) record each host's key fingerprint on the first connection and refuse to connect when it changes later, warning that something may be impersonating the host. After a host is reinstalled or its key rotated, an admin resets it under <strong>Host keys</strong> on the app's overview (audited), and the next connection records the new key. The SSH connections of <code>kamal</code> commands (deploys and actions) are not managed here.</li>
+<li><strong>Login rate limits.</strong> At most 10 sign-in attempts per IP every 3 minutes; after 20 failures for one account within 15 minutes, switching IPs doesn't help. A browser that has signed in to the account before is counted separately, so someone guessing the password can't lock its owner out. Over HTTPS, the session cookie is marked <code>Secure</code>.</li>
 </ul>
 <h3 id="outbound">What the panel connects to</h3>
-<p>Besides SSH to your hosts, the panel makes outbound HTTPS requests. All of them go through one client with a 5-second timeout, and all of their credentials are admin-managed:</p>
+<p>Besides SSH to your hosts, the panel makes outbound HTTPS requests. All of them go through one client with a 5-second default timeout, and all of their credentials are admin-managed:</p>
 <ul>
-<li><strong>Git providers</strong> (GitHub, GitLab, self-hosted GitLab) — commits, tags, CI status and compare views for the deploy tab, with a read-only token. The token is sent to the connection's API URL on every call, so <strong>changing that URL requires typing the token again</strong>: an existing token is never sent to a new address, even by someone who has the edit form (a hijacked admin session, say).</li>
-<li><strong>Your image registry</strong> — one Docker Registry v2 manifest request per listed version, to tell whether the image is ready. The app's registry credential is <strong>only sent to the server it was registered for</strong>: <code>deploy.yml</code> is editable by app members, so pointing <code>registry.server</code> elsewhere would otherwise hand that host the password. A mismatched or missing credential probes anonymously, and the answer is advisory — it never blocks a deploy. Credentials never go over plain HTTP.</li>
+<li><strong>Git providers</strong> (GitHub, GitLab, Gitee, self-hosted included) — commits, tags, CI status, compare views and the repository's deploy.yml for the deploy tab, with a read-only token. The token is sent to the connection's API URL on every call, so <strong>changing that URL requires typing the token again</strong>: an existing token is never sent to a new address, even by someone who has the edit form (a hijacked admin session, say).</li>
+<li><strong>Your image registry</strong> — one Docker Registry v2 manifest request per listed version, to tell whether the image is ready. The app's registry credential is <strong>only sent to the server it was registered for</strong>: a mismatched or missing credential probes anonymously, and the answer is advisory — the probe never blocks a deploy; but when the credential records a server and <code>registry.server</code> in <code>deploy.yml</code> points elsewhere, the deploy itself fails rather than hand the password to Kamal. Credentials never go over plain HTTP.</li>
 <li><strong>Notification channels</strong> — webhook, Feishu and Slack URLs (HTTPS only) and SMTP for email. A webhook URL is itself a credential, so it is stored encrypted and shown masked. When a delivery or a "send test" fails, the panel reports <strong>only the HTTP status code</strong>, never the response body: the target is an admin-entered URL that may point inside your network, and echoing whatever answered there would turn the test button into a way to read internal pages.</li>
+<li><strong>S3-compatible storage</strong> — uploading and pruning accessory database backups, with the access keys an admin enters in the backup settings.</li>
 </ul>
+<p>All of these requests <strong>refuse cloud metadata and link-local addresses</strong>: <code>169.254.0.0/16</code> (AWS, GCP, Azure and Tencent Cloud metadata), <code>100.100.100.200</code> (Aliyun metadata), <code>0.0.0.0/8</code>, <code>fe80::/10</code> and <code>fd00:ec2::254</code>, in any spelling — decimal, hex, IPv4-mapped, NAT64. A host name is checked against the address actually connected to. Private and loopback addresses still work: self-hosted GitLab, MinIO on the LAN and internal webhooks are unaffected. Behind an HTTP proxy the proxy resolves host names, so the panel can only refuse addresses written as IPs.</p>
 <p>Host metrics are stored <strong>per application</strong>: a host shared by several apps is sampled once by each, so no app reads numbers that another app's SSH configuration produced.</p>
 </section>
 <section><h2 id="deploy">Deploying the panel</h2>
@@ -134,8 +144,8 @@
 <section><h2 id="roles">Roles</h2>
 <p>Every signed-in user can see every application, the overview, deploy history, metrics, alerts and alert rules. What differs is what they may <em>do</em>.</p>
 <ul>
-<li><strong>admin</strong> — everything: add, edit and deactivate applications; manage SSH and registry credentials, Git connections, notification channels, alert rules and people; assign credentials and members to an application; deploy, view logs and run every action on any application.</li>
-<li><strong>developer</strong> — can deploy, view logs and run every action (restart, stop, start, maintenance/live, rollback, accessory and proxy restarts, prune, force unlock) and regenerate the reporting token, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On an application they don't belong to, a developer gets a read-only view — without logs.</li>
+<li><strong>admin</strong> — everything: add, edit and deactivate applications, and change their configuration (deploy.yml, destination overlay, secrets, hooks, repository, public status); manage SSH and registry credentials, Git connections, notification channels, alert rules, deploy freezes and people; assign credentials and members to an application, and turn on second-person approval and "Apply the repository's config on deploy"; turn on MCP; reset host keys; deploy, view logs and run every action on any application.</li>
+<li><strong>developer</strong> — can deploy, view logs and run every action (restart, stop, start, maintenance/live, rollback, accessory and proxy restarts, prune, force unlock), regenerate the reporting token, resume deploys paused after a rollback, and approve someone else's deploy request, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On the edit page they can change only the name, branch and version format; deploy.yml, the destination overlay, secrets, hooks, repository and public status are admin-only. On an application they don't belong to, a developer gets a read-only view — without logs.</li>
 <li><strong>ops</strong> — read-only everywhere, plus <strong>logs</strong> on any application (the logs page, the logs tab and the non-mutating logs action). No deploys and no actions that change anything.</li>
 </ul>
 <div class="table-wrap"><table>
@@ -146,12 +156,13 @@
 <tr><td>See status, history, metrics, alerts</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
 <tr><td>View logs</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
 <tr><td>Deploy, roll back, run actions</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
-<tr><td>Add apps, manage credentials, Git connections, channels, alert rules, people</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td>Change deploy.yml, destination overlay, secrets, hooks, repository, public status</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td>Add apps, manage credentials, Git connections, channels, alert rules, deploy freezes, people</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
 </tbody>
 </table></div>
 <p>Action buttons always render: when one can't be used — you lack the permission, the app has no SSH key, or Kamal's deploy lock is held — it is disabled and says why, so nobody has to guess. The admin-only settings pages (People, Credentials, Git, Notifications) stay out of the navigation for other roles. A deactivated application accepts no deploys or actions from anyone, admin included.</p>
 <blockquote>
-<p><strong>Adding an application is equivalent to running code on the panel's own host.</strong> A pasted <code>deploy.yml</code> gets ERB-evaluated (see <a href="#security">Security posture</a>), which is why that endpoint is admin-only.</p>
+<p><strong>Adding an application, or changing its configuration, is equivalent to running code on the panel's own host.</strong> <code>deploy.yml</code> gets ERB-evaluated, and secrets and hooks get run (see <a href="#security">Security posture</a>), which is why they are admin-only.</p>
 </blockquote>
 <p>Destructive actions need more than the role: the affected hosts and roles are shown before you commit, and the most disruptive ones additionally require typing the application's name by hand (see <a href="#writes">below</a>). Every action and deploy is written to the audit log <strong>before</strong> it runs (<code>pending</code>), and the log cannot be deleted from the UI or through Active Record.</p>
 </section>
@@ -191,9 +202,21 @@
 <ol>
 <li>The app's <strong>Deploy</strong> tab lists the 15 newest commits on the branch (or tags, for tag-versioned apps) when a <a href="#git">Git connection</a> is set, each with its author, CI status, whether the image is in the registry, and which one is live. Without a connection — or when the Git provider is down — you type the version instead.</li>
 <li>A version whose CI failed or whose image is definitely missing can't be picked. Unknown CI or image status only warns: the panel may simply lack the credentials to ask.</li>
-<li>The confirm page shows the commits between the running version and the target, with a compare link, plus the roles and hosts affected. That page is the confirmation — no typed name, because you have just picked the version and seen what changes.</li>
-<li>The deploy runs like any other action (lock check, audit, live output), and is recorded in the deploy history as a panel deploy — failures included. The <strong>Deploys</strong> page lists recent deploys across all apps and is the entry point for a new one.</li>
+<li>The confirm page shows the commits between the running version and the target, with a compare link, plus the roles and hosts affected; with a Git connection it also compares the stored deploy.yml with the repository's file at the target version (see <a href="#safe-release">Safe releases</a>). That page is the confirmation — no typed name, because you have just picked the version and seen what changes.</li>
+<li>The deploy runs like any other action (lock check, audit, live output), with the freeze, pause and config-change checks repeated right before it runs, and is recorded in the deploy history as a panel deploy — failures included. The <strong>Deploys</strong> page lists recent deploys across all apps and is the entry point for a new one.</li>
 </ol>
+<h3 id="safe-release">Safe releases</h3>
+<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
+<p>Freezes, pauses and approvals only stop version-changing deploys; rollback always stays available.</p>
+<ul>
+<li><strong>deploy.yml follows Git.</strong> With a Git connection, the confirm page shows a text diff between the stored deploy.yml and the repository's file at the target version (the repository's ERB is not run). The path defaults to <code>config/deploy.yml</code>; a destination file is <code>deploy.&lt;destination&gt;.yml</code> next to it. An admin can turn on "Apply the repository's config on deploy": before every deploy the config at the target version replaces the stored one, and if it can't be read, is missing or doesn't parse, the deploy is refused. For a developer's deploy, a version whose config differs must already be merged into the default branch; otherwise it is refused and needs an admin to deploy it.</li>
+<li><strong>Deploy freezes.</strong> An admin freezes one app or every app under <strong>Deploys</strong> → "Deploy freezes", starting now or at a planned time, for a set length or until lifted. While frozen, deploys from the panel are refused, and CI deploys with the panel's generated pre-deploy hook stop before they start.</li>
+<li><strong>Pause after a rollback.</strong> After a successful rollback in the panel, or a <code>kamal rollback</code> from CI or a laptop reported by the post-deploy hook, the app's deploys pause until someone who may deploy it clicks "Resume deploys" on the app page (audited).</li>
+<li><strong>CI gate.</strong> The panel's generated pre-deploy hook first calls <code>GET /api/deploy_gate</code> with the app's reporting token: while frozen or paused it answers 423 with the reason and the hook stops the deploy; any other outcome — the panel unreachable or slow included — lets it proceed. <code>kamal rollback</code> skips the check. An older hook already in your project has no gate; copy the generated one again to get it.</li>
+<li><strong>Second-person approval.</strong> With "Deploys need a second person's approval" on (an admin sets it under "Release guardrails" on the app's edit page), a deploy started in the panel becomes a request, and runs only once someone other than the requester who may deploy the app approves it; the requester can withdraw it. If the app's config, hooks, secrets or config source change after the request, it can't be approved — reject it and request again. CI deploys don't go through approval.</li>
+<li><strong>Config changed while queued.</strong> A deploy queued from the panel compares deploy.yml, the destination overlay, hooks and secrets with what they were when it was queued, and doesn't run if any changed; start it again.</li>
+<li><strong>Post-deploy verification.</strong> After a deploy or rollback succeeds, the panel watches it for 10 minutes (the panel's <code>DEPLOY_VERIFY_MINUTES</code>, 1–240) and, from what it has already collected — status, alerts, resource usage — calls it healthy or suspicious. A suspicious deploy shows its reasons and a rollback button on the app page, the deploy history has a "Verification" column, and alert rules can use the "Suspicious after deploy" condition.</li>
+</ul>
 </section>
 <section><h2 id="git">Git integration</h2>
 <p>A Git connection is an admin-managed, read-only API token for one GitHub, GitLab or Gitee instance (self-hosted instances included), under <strong>Settings → Git</strong>. Read-only is enough: on GitHub a fine-grained token with read access to Contents, Commit statuses and Checks; on GitLab <code>read_api</code>. A "check" button calls the provider with the token and tells you whose it is.</p>
@@ -203,7 +226,7 @@
 </section>
 <section><h2 id="deploy-reporting">Deploy reporting (optional)</h2>
 <p>Deploys started from the panel are recorded automatically. Deploys that still run from CI or a workstation are not — SSH polling answers "what is running right now", but it cannot answer "who deployed this, when, and did the previous attempt fail?" A failed deploy leaves the running version unchanged, so polling sees nothing at all.</p>
-<p>Kamal already runs your <code>.kamal/hooks/*</code> during a deploy and hands them <code>KAMAL_SERVICE</code>, <code>KAMAL_VERSION</code>, <code>KAMAL_PERFORMER</code>, <code>KAMAL_DESTINATION</code>, <code>KAMAL_RECORDED_AT</code> and <code>KAMAL_COMMAND</code>. The panel gives you two <code>curl</code> snippets — one for <code>pre-deploy</code>, one for <code>post-deploy</code> — generated per application from its detail page, and stores what they report as deploy history, next to the panel's own deploys.</p>
+<p>Kamal already runs your <code>.kamal/hooks/*</code> during a deploy and hands them <code>KAMAL_SERVICE</code>, <code>KAMAL_VERSION</code>, <code>KAMAL_PERFORMER</code>, <code>KAMAL_DESTINATION</code>, <code>KAMAL_RECORDED_AT</code> and <code>KAMAL_COMMAND</code>. The panel gives you two <code>curl</code> snippets — one for <code>pre-deploy</code>, one for <code>post-deploy</code> — generated per application from its detail page, and stores what they report as deploy history, next to the panel's own deploys. The pre-deploy snippet also carries the <a href="#safe-release">CI gate</a>: it stops the deploy only on an explicit 423 from the panel (frozen or paused).</p>
 <p><strong>This is optional.</strong> Without it everything else works; you just don't get history for deploys that happen outside the panel, and the panel can't tell you "this version was reported deployed but never showed up on any machine".</p>
 <p>Two properties of the generated snippets are non-negotiable, and you should check they survive any edit you make:</p>
 <ul>
@@ -213,6 +236,29 @@
 <p>The reporting token is per application and is shown <strong>once</strong>, at generation time; the panel stores only its SHA256 digest and cannot show it to you again. Regenerating invalidates the previous one immediately.</p>
 <p>When a report says a version deployed successfully but no machine is observed running it within 90 seconds, the panel says so on the application page rather than picking one of the two sources to trust. The warning clears itself once the version is observed, and the history row keeps the delay — so "every deploy takes four minutes to actually show up" stays visible as a pattern.</p>
 <p>Even without the hooks you get <em>some</em> history: every poll compares the version running on each host, and when all of them converge on a version different from the last one, the panel records that as an inferred deployment. That gives you "something was deployed, and when" — but not who did it, not the command, and not failed deploys, since a failed deploy leaves the running version unchanged. Those three only come from the hooks or from deploying through the panel.</p>
+</section>
+<section><h2 id="mcp">MCP</h2>
+<p><em>Available from the next release; the current latest image doesn't have it yet (see <a href="#next-release">On main, in the next release</a>).</em></p>
+<p>AI clients such as Claude Code and Cursor can read the panel over MCP: apps and their status, recent deploys and action output, container logs, alerts, host metrics and the needs-attention list. There are 8 tools — <code>list_apps</code>, <code>get_app_status</code>, <code>list_deploys</code>, <code>get_action_run</code>, <code>search_logs</code>, <code>list_alerts</code>, <code>get_host_metrics</code>, <code>list_attention_items</code> — all of them read-only.</p>
+<p>Three more tools ask for changes: <code>request_deploy</code>, <code>request_restart</code> and <code>get_action_request</code>. They <strong>run nothing</strong>: they only add a request under "MCP requests waiting for confirmation" on the app's deploy tab, and the deploy or restart runs — the same way as when started from the panel — only after someone who may deploy clicks "Confirm and run" there. <code>get_action_request</code> reports a request's status; once confirmed, follow it with <code>get_action_run</code> to read the output. Prompt-injection text that slips in through logs therefore can't make an AI deploy on its own.</p>
+<ul>
+<li>Per app: an admin turns on "Let MCP request deploys and restarts" under the app's Release guardrails. It is off by default, and calls for apps without it fail.</li>
+<li>The token's owner must be allowed to deploy the app; deploy freezes and post-rollback pauses still block; restart only boots the version every host is already running; each app has at most one pending MCP request.</li>
+<li>The requester may confirm their own MCP request, unless the app requires a second person's approval. Confirming re-checks whether config, hooks or secrets changed, freezes and pauses, and the version to restart.</li>
+<li>After MCP is turned off for the panel or the app, the token is revoked, or the requester is removed from the app, a pending request can only be rejected. Requests, confirmations and rejections are audited.</li>
+</ul>
+<ol>
+<li><strong>Turn it on.</strong> It is off by default, and while off <code>/mcp</code> answers 404 to everything. An admin turns it on under the account menu → <strong>API tokens (MCP)</strong>.</li>
+<li><strong>Create a token.</strong> Everyone creates their own personal token on the same page (<code>kpm_…</code>), valid for 30, 90, 180 or 365 days and shown once. You can revoke your own and an admin can revoke anyone's; deactivating an account, changing or resetting its password revokes all of its tokens. Turning MCP on or off and creating or revoking tokens are audited.</li>
+<li><strong>Add it to the client.</strong> Claude Code:
+<div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">claude</span> mcp add <span class="at">--transport</span> http kamal-panel https://panel.example.com/mcp <span class="dt">\</span>
+  <span class="at">--header</span> <span class="st">"Authorization: Bearer kpm_..."</span></code></pre></div>
+Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
+<div class="sourceCode"><pre class="sourceCode json"><code>{"mcpServers": {"kamal-panel": {"url": "https://panel.example.com/mcp", "headers": {"Authorization": "Bearer kpm_..."}}}}</code></pre></div>
+</li>
+</ol>
+<p>A token acts as its owner and sees what the owner's role sees in the UI: someone who can't read an app's logs can't <code>search_logs</code> it either. <code>search_logs</code> runs at most once every 2 seconds per user and returns at most 500 lines; each token gets 60 requests a minute, each IP 300.</p>
+<p><strong>Never returned:</strong> deploy.yml and destination config, <code>.kamal/secrets</code>, hooks, SSH keys and other credentials, Git tokens, notification channel URLs, backup storage keys and reporting tokens; config parse errors, alert errors and host collection errors come without their original text. Log lines and kamal output come from your apps and are passed through as-is, so they may carry whatever your app printed, sensitive values or prompt-injection text included.</p>
 </section>
 <section><h2 id="logs">Logs</h2>
 <p>The <strong>Logs</strong> page (and each app's logs tab) queries container logs live; the panel doesn't collect or store them. Pick:</p>
@@ -271,7 +317,17 @@
 <li><strong>Certificate expiry alerts.</strong> Once an hour the panel reads the certificate of every HTTPS domain (<code>proxy.ssl</code>) of your apps; a “certificate expiring” rule fires a set number of days before expiry (14 by default).</li>
 <li><strong>Promote between destinations.</strong> Deploy the version running on one Kamal destination (say <code>staging</code>) to another (<code>production</code>) with <code>--skip-push</code>: the same image, no rebuild. It goes through the same confirm page, lock and audit as any deploy.</li>
 <li><strong>Accessory database backups.</strong> PostgreSQL, MySQL and MariaDB accessories are dumped inside their container over SSH, with the credentials already in its environment, gzipped and uploaded to S3-compatible storage (AWS S3, Cloudflare R2, MinIO, Aliyun OSS...) on a schedule, keeping as many copies as you choose. Download links last five minutes and are audited; the app page shows the command to restore. A “backup failed” alert rule is available.</li>
-<li><strong>A “needs attention” list</strong> on the overview for quieter problems (failing or overdue backups, certificates close to expiry, broken configs, channels that stopped delivering), a <strong>Monday summary</strong> to the notification channels that opt in, a <strong>public status page</strong> at <code>/status</code> for the apps you list (name and state only, never hosts or versions), and a notice to admins when a newer panel release is out (<code>PANEL_UPDATE_CHECK=false</code> turns the check off).</li>
+<li><strong>A “needs attention” list</strong> on the overview for quieter problems (failing or overdue backups, certificates close to expiry, broken configs, channels that stopped delivering), a <strong>Monday summary</strong> to the notification channels that opt in, a <strong>public status page</strong> at <code>/status</code> for the apps you list (a public name, required when you publish, and state only, never hosts or versions), and a notice to admins when a newer panel release is out (<code>PANEL_UPDATE_CHECK=false</code> turns the check off).</li>
+</ul>
+<h3 id="next-release">On main, in the next release</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is still v0.1.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
+<ul>
+<li><strong>Safe releases.</strong> deploy.yml can follow Git, deploy freezes, an automatic pause after a rollback, a CI gate, second-person approval for protected apps, refusing a queued deploy whose config changed, and post-deploy verification. See <a href="#safe-release">Safe releases</a>.</li>
+<li><strong>MCP.</strong> Claude Code, Cursor and other clients read the panel with a personal token (<code>kpm_…</code>); off by default, turned on by an admin. Apps opened to it also take deploy and restart requests, which run only after someone confirms them in the panel. See <a href="#mcp">MCP</a>.</li>
+<li><strong>App configuration is admin-only.</strong> Developer members can no longer change deploy.yml, the destination overlay, secrets, hooks, repository or public status, and the subprocess that parses deploy.yml no longer inherits the panel's environment. See <a href="#roles">Roles</a>.</li>
+<li><strong>SSH host keys.</strong> The first connection records a host's key fingerprint and a changed key is refused; admins reset it under Host keys on the app's overview. See <a href="#security">Security posture</a>.</li>
+<li><strong>Outbound limits.</strong> Notification, Git, registry and S3 backup requests refuse cloud metadata and link-local addresses. See <a href="#outbound">What the panel connects to</a>.</li>
+<li><strong>Login hardening.</strong> Rate limits per account on top of per IP; over HTTPS the session cookie is marked <code>Secure</code>.</li>
 </ul>
 </section>
 <section><h2 id="not-doing">What it deliberately does not do</h2>
@@ -301,7 +357,7 @@
 </tr>
 <tr>
 <td>Writing to Git</td>
-<td>Git tokens are read-only and <code>deploy.yml</code> is pasted in by hand; the panel never commits, tags or opens merge requests.</td>
+<td>Git tokens are read-only; <code>deploy.yml</code> is pasted in by hand, or read from the repository when that is turned on; the panel never commits, tags or opens merge requests.</td>
 </tr>
 <tr>
 <td>Kamal 1.x support</td>
