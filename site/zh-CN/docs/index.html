@@ -34,7 +34,7 @@
       <h1 class="display">文档</h1>
       <p>一个面向 <a href="https://kamal-deploy.org/">Kamal</a> 2 部署的轻量运维平台：几秒钟回答「有没有哪里出问题了」的总览、跨主机的集中日志、发布 CI 已经构建好的版本、日常操作（重启、停止/启动、维护模式、回滚……）、带通知的告警规则，以及按分钟采集的资源监控——不用再挨个 SSH 上机器。</p>
       <p>kamal-panel <strong>不是</strong> Kamal 的替代品。它通过 SSH 读取 Kamal 本来就会产生的状态（<code>docker ps</code>、<code>kamal-proxy list --json</code>、<code>docker stats</code>、<code>docker logs</code>），它做的每一次变更都是调用真正的 <code>kamal</code> CLI。镜像仍然由你的 CI 构建和推送。</p>
-      <p>先看<a href="#quick-start">快速试用</a>；部署到任何地方之前读一遍<a href="#security">安全边界</a>；新功能见<a href="#new">本版新增</a>。</p>
+      <p>先看<a href="#quick-start">快速试用</a>；部署到任何地方之前读一遍<a href="#security">安全边界</a>；新功能见<a href="#new">各版本新增</a>。</p>
     </div>
   </div>
 
@@ -55,7 +55,7 @@
           <li><a href="#metrics">资源监控</a></li>
           <li><a href="#collection">采集设置</a></li>
           <li><a href="#retention">数据保留</a></li>
-          <li><a href="#new">本版新增</a></li>
+          <li><a href="#new">各版本新增</a></li>
           <li><a href="#not-doing">刻意不做的事</a></li>
           <li><a href="#scale">规模上限</a></li>
           <li><a href="#development">本地开发</a></li>
@@ -94,7 +94,7 @@
 <h3 id="outbound">面板会连接哪些外部服务</h3>
 <p>除了 SSH 到你的主机，面板还会主动发起 HTTPS 请求。这些请求都经过同一个客户端，默认超时 5 秒；用到的凭据都只有 admin 能管理：</p>
 <ul>
-<li><strong>Git 平台</strong>（GitHub、GitLab、Gitee，含私有部署）—— 为发布标签页读取 commit、tag、CI 状态、对比和仓库里的 deploy.yml，使用只读 token。token 每次调用都会发往连接的 API 地址，所以<strong>修改这个地址必须重新填写 token</strong>：已存的 token 永远不会被发往新地址，哪怕操作者拿到了编辑表单（比如 admin 会话被劫持）。</li>
+<li><strong>Git 平台</strong>（GitHub、GitLab、Gitee，含私有部署）—— 为发布标签页读取 commit、tag、CI 状态、对比和仓库里的 deploy.yml，默认只读 token（开启部署结果回写时需要写权限）。token 每次调用都会发往连接的 API 地址，所以<strong>修改这个地址必须重新填写 token</strong>：已存的 token 永远不会被发往新地址，哪怕操作者拿到了编辑表单（比如 admin 会话被劫持）。</li>
 <li><strong>你的镜像 registry</strong> —— 对列表里的每个版本发一次 Docker Registry v2 manifest 请求，判断镜像是否就绪。应用的 registry 凭据<strong>只会发往它登记的那台 server</strong>：不匹配或没有凭据时匿名探测，结果仅供参考——探测永远不会阻止发布；但凭据登记了地址而 <code>deploy.yml</code> 的 <code>registry.server</code> 指向别处时，发布会直接报错，不会把密码交给 Kamal。凭据从不走明文 HTTP。</li>
 <li><strong>通知渠道</strong> —— webhook、飞书和 Slack 的地址（只允许 HTTPS），以及发邮件用的 SMTP。webhook 地址本身就是凭据，所以加密存储、打码显示。投递或「发送测试」失败时，面板<strong>只回传 HTTP 状态码</strong>，从不回显响应内容：目标是 admin 填的地址，可能指向内网，把那边的回应原样显示出来，等于让测试按钮变成读取内网页面的工具。</li>
 <li><strong>S3 兼容存储</strong> —— 上传和清理 accessory 数据库备份，使用 admin 在备份设置里填写的访问密钥。</li>
@@ -176,7 +176,7 @@
 <tbody>
 <tr><td>发布</td><td><code>kamal deploy --skip-push --version &lt;v&gt;</code></td><td>确认页（见<a href="#panel-deploy">从面板发布</a>）</td></tr>
 <tr><td>重启（全部主机或单台）</td><td><code>kamal app boot --version &lt;当前版本&gt; [--hosts &lt;host&gt;]</code></td><td>对话框</td></tr>
-<tr><td>启动</td><td><code>kamal app start</code></td><td>对话框</td></tr>
+<tr><td>启动</td><td><code>kamal app start --version &lt;运行中或上次上线的版本&gt;</code>（v0.3.0 起；v0.2.0 不带真实版本，停止后起不来）</td><td>对话框</td></tr>
 <tr><td>停止</td><td><code>kamal app stop</code></td><td>手输应用名</td></tr>
 <tr><td>维护模式</td><td><code>kamal app maintenance</code> —— 在恢复上线前 kamal-proxy 一律返回 503，容器照常运行</td><td>手输应用名</td></tr>
 <tr><td>恢复上线</td><td><code>kamal app live</code></td><td>对话框</td></tr>
@@ -202,11 +202,11 @@
 <ol>
 <li>配置了 <a href="#git">Git 连接</a>时，应用的<strong>发布</strong>标签页会列出分支上最新的 15 个 commit（按 tag 打版本的应用则列 tag），每行带作者、CI 状态、镜像是否已在 registry、哪个是线上版本。没有连接——或者 Git 平台不可用——时，改为手动输入版本。</li>
 <li>CI 失败或镜像确定不存在的版本不能选。CI 或镜像状态未知只会给出提醒：面板可能只是没有查询所需的凭据。</li>
-<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机；有 Git 连接时，还会对比面板里存的 deploy.yml 与仓库在目标版本上的文件（见<a href="#safe-release">安全发布</a>）。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。</li>
+<li>确认页列出当前运行版本到目标版本之间的提交，附对比链接，以及受影响的角色和主机；有 Git 连接时，还会对比面板里存的 deploy.yml 与仓库在目标版本上的文件（见<a href="#safe-release">安全发布</a>）。这一页本身就是确认——不需要手输应用名，因为你刚从列表里选了版本，也看到了会带上哪些改动。确认页还会列出这次上线包含的 PR/MR（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>），从合并或 squash 提交的信息里读出，rebase 合并或 squash 后改写过提交信息的列不出来。</li>
 <li>发布和其他操作一样执行（检查锁、写审计、实时输出），执行前会再检查一次冻结、暂停和配置是否变过，并作为「面板发布」写入部署历史——失败的也会记录。<strong>发布</strong>页列出所有应用最近的部署，也是发起新发布的入口。</li>
 </ol>
 <h3 id="safe-release">安全发布</h3>
-<p><em>下个版本起可用，当前 latest 镜像还没有（见<a href="#next-release">已在 main、下个版本发布</a>）。</em></p>
+<p><em>v0.2.0 起可用。</em></p>
 <p>冻结、暂停和批准只拦改变版本的部署，回滚始终可用。</p>
 <ul>
 <li><strong>deploy.yml 跟随 Git。</strong>应用配置了 Git 连接时，确认页会把面板里存的 deploy.yml 和仓库在目标版本上的文件做文本对比（不执行仓库里的 ERB）。路径默认 <code>config/deploy.yml</code>，destination 文件取同目录下的 <code>deploy.&lt;destination&gt;.yml</code>。admin 可以打开「部署时应用仓库里的配置」：每次部署前用目标版本上的配置替换面板里存的那份，读不到、文件缺失或解析失败就拒绝部署。developer 发布时，配置有变化的版本必须已经合进仓库默认分支，否则拒绝，需要 admin 发布。</li>
@@ -215,11 +215,12 @@
 <li><strong>CI 闸门。</strong>面板生成的 pre-deploy hook 会先用应用的上报 token 请求 <code>GET /api/deploy_gate</code>：冻结或暂停时返回 423 和原因，hook 中止部署；其他任何结果（包括面板连不上、超时）都放行。<code>kamal rollback</code> 跳过这一步。项目里已有的旧 hook 没有闸门，需要重新复制生成的 hook。</li>
 <li><strong>第二人批准。</strong>admin 在应用编辑页的「发布护栏」里打开「部署需要第二个人批准」后，从面板发起的部署先成为申请，由申请人以外、对该应用有部署权限的人批准后才执行，申请人可以撤回。申请之后应用的配置、hooks、secrets 或配置来源变了，就不能批准，需要驳回后重新申请。CI 部署不经过批准。</li>
 <li><strong>排队期间配置变了就拒绝。</strong>面板排队的部署在执行前会比对排队时的 deploy.yml、destination 覆盖、hooks 和 secrets，有变化就不执行，需要重新发起。</li>
+<li><strong>CI 通过后自动发布（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>）。</strong>admin 在应用设置的「发布护栏」里打开「CI 通过后自动发布」（默认关闭）：面板每分钟查看仓库默认分支的最新提交，CI 通过且镜像已推到仓库就自动部署，以开启它的管理员身份执行；开启时最新提交还没上线的话会马上部署。冻结和回滚后暂停照常拦截，开了「部署需要第二个人批准」时改为生成待批申请。每个版本只处理一次，部署失败或手动回滚后不会重试，等下一个提交；开始前就被拦下的（比如部署锁被占）稍后再试。只支持按提交 sha 打镜像标签的应用；读不到 CI 状态的仓库（Gitee，或没有 CI 的仓库）用不了。CI 里不需要 SSH 私钥和 secrets。</li>
 <li><strong>部署后自动验证。</strong>部署或回滚成功后观察 10 分钟（面板环境变量 <code>DEPLOY_VERIFY_MINUTES</code>，1–240），只根据已经采集到的状态、告警和资源用量给出「健康」或「可疑」。可疑时应用页列出原因并给出回滚按钮，部署历史里有「发布后验证」一列；告警规则可以选「发布后验证可疑」条件。</li>
 </ul>
 </section>
 <section><h2 id="git">Git 集成</h2>
-<p>Git 连接是一个由 admin 管理的只读 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
+<p>Git 连接是一个由 admin 管理的 API token，对应一个 GitHub、GitLab 或 Gitee 实例（包括私有部署实例），在<strong>设置 → Git</strong> 里配置。默认只读权限就够了：GitHub 用 fine-grained token，授予 Contents、Commit statuses 和 Checks 的读权限；GitLab 用 <code>read_api</code>。只有打开「把面板发布的结果回写到 GitHub Deployments / GitLab 部署记录」（v0.3.0 起可用，见<a href="#v0-3-0">v0.3.0</a>）时才需要写权限：面板执行的发布和回滚结束后，在仓库里记一条部署（环境名取 destination，没有时为 production），失败只记日志、不影响发布；GitHub 细粒度 token 勾 Deployments 读写（经典 token 要 repo），GitLab 要 api 权限且至少是 Developer，Gitee 没有部署接口。「检查」按钮会用这个 token 调用平台，告诉你它属于谁。</p>
 <p>私有部署实例如果用的是自签名或公司内部 CA 证书，可以把 CA（PEM 格式，可以多个）填进连接，只对这个连接生效。修改 API 地址或 CA 证书时必须重新输入 token，已保存的 token 不会在新的信任设置下发出去。</p>
 <p>在应用上，admin 选择连接、仓库（GitHub 上是 <code>owner/repo</code>，GitLab 上是完整项目路径）、可选的分支，以及 CI 给镜像打的<strong>版本格式</strong>——完整 commit sha（Kamal 默认）、短 sha 或 Git tag。面板把这个值作为 <code>--version</code> 交给 Kamal。</p>
 <p>有了连接，面板会显示 commit、作者、CI 状态、镜像是否就绪，以及线上版本与目标版本之间的改动，并把部署历史里的版本链接到对应 commit。这些都是可选的，出问题时安静降级：Git 平台不可用时，版本列表变成「手动输入版本」，标签页不会挂掉。响应会短暂缓存，刷新页面不会重复消耗 token 的配额。token 如何受保护，见<a href="#outbound">面板会连接哪些外部服务</a>。</p>
@@ -238,7 +239,7 @@
 <p>即使不配置钩子，你也能拿到<em>一部分</em>历史：每次轮询都会比对各台主机上运行的版本，当它们全部收敛到一个与上次不同的版本时，面板会把这记录为一次推断出的部署。这能给你「有东西被部署了，以及时间」—— 但没有执行人、没有命令、也没有失败的部署，因为失败的部署不会改变正在运行的版本。这三样只能来自钩子，或者通过面板发布。</p>
 </section>
 <section><h2 id="mcp">MCP</h2>
-<p><em>下个版本起可用，当前 latest 镜像还没有（见<a href="#next-release">已在 main、下个版本发布</a>）。</em></p>
+<p><em>v0.2.0 起可用。</em></p>
 <p>Claude Code、Cursor 等 AI 客户端可以通过 MCP 只读查询面板：应用和状态、最近的部署与操作输出、容器日志、告警、主机指标，以及「需要处理」清单。共 8 个工具：<code>list_apps</code>、<code>get_app_status</code>、<code>list_deploys</code>、<code>get_action_run</code>、<code>search_logs</code>、<code>list_alerts</code>、<code>get_host_metrics</code>、<code>list_attention_items</code>，都是只读的。</p>
 <p>另有 3 个申请类工具：<code>request_deploy</code>、<code>request_restart</code> 和 <code>get_action_request</code>。它们<strong>不执行任何东西</strong>，只在应用的部署页「等待确认的 MCP 申请」里生成一条申请，要有部署权限的人在面板里点「确认执行」后，才按面板发起时的原路径部署或重启；<code>get_action_request</code> 查申请状态，确认后可以接 <code>get_action_run</code> 看执行输出。这样日志里混进的提示注入文本也没法让 AI 自己触发部署。</p>
 <ul>
@@ -308,8 +309,26 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <p>面板每天清理一次自己采集的数据：状态快照（每台主机保留最新的一条和最新一条可达的记录）、kamal-proxy 路由、容器与主机监控数据、已恢复的告警，默认保留 <strong>7 天</strong>——这也是所有图表和历史视图能看到的最远范围。在<a href="#collection">采集设置</a>里改 <code>retention.days</code>（1–90）可以调长或调短。pending 和 firing 状态的告警是实时状态，从不清理。</p>
 <p>刻意不清理的：<strong>审计日志</strong>（按设计不可删除）和<strong>部署历史</strong>——一份很小、永久保存的「什么时候发布了什么」的记录，回滚和事后复盘都要靠它。日志本身根本不存储，需要时从 <code>docker logs</code> 读取。</p>
 </section>
-<section><h2 id="new">本版新增</h2>
-<p>以下功能随当前版本一起发布。这里只做简要说明，具体设置以面板界面上的说明为准。</p>
+<section><h2 id="new">各版本新增</h2>
+<p>这里只做简要说明，具体设置以面板界面上的说明为准。</p>
+<h3 id="v0-3-0">v0.3.0</h3>
+<ul>
+<li><strong>CI 通过后自动发布。</strong>按应用开启，默认关闭，只有 admin 能开；只跟默认分支，冻结、回滚后暂停和第二人批准照常生效。见<a href="#safe-release">安全发布</a>。</li>
+<li><strong>确认页列出 PR/MR。</strong>发布确认页列出这次上线包含的 PR/MR。见<a href="#panel-deploy">从面板发布</a>。</li>
+<li><strong>部署结果回写 GitHub / GitLab。</strong>在 Git 连接里开启后，面板执行的发布和回滚结果记到 GitHub Deployments / GitLab 部署记录，令牌需要部署写权限。见 <a href="#git">Git 集成</a>。</li>
+<li><strong>停止后能正常启动。</strong>启动改为启动上次部署上线的版本（Kamal 2.12 的 <code>kamal app start</code> 只启动指定版本的容器）；不知道该启动哪个版本时按钮置灰并说明原因。重启只把所有主机上正在运行的同一个版本当作普通重启，其余情况按发布处理：受冻结和暂停约束，开了第二人批准的应用要到部署页发起。</li>
+</ul>
+<h3 id="v0-2-0">v0.2.0</h3>
+<ul>
+<li><strong>安全发布。</strong>deploy.yml 可以跟随 Git、部署冻结、回滚后自动暂停、CI 闸门、受保护应用需第二人批准、排队期间配置变了就拒绝，以及部署后自动验证。见<a href="#safe-release">安全发布</a>。</li>
+<li><strong>MCP。</strong>Claude Code、Cursor 等客户端用个人令牌（<code>kpm_…</code>）查询面板，默认关闭，由 admin 开启；按应用开启后还能提交部署和重启申请，在面板确认后才执行。见 <a href="#mcp">MCP</a>。</li>
+<li><strong>应用配置只有 admin 能改。</strong>developer 成员不能再修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态；解析 deploy.yml 的子进程不再继承面板的环境变量。见<a href="#roles">角色</a>。</li>
+<li><strong>SSH 主机指纹。</strong>首次连接记录主机指纹，变了就拒绝连接，admin 可在应用概览「主机指纹」里重置。见<a href="#security">安全边界</a>。</li>
+<li><strong>出站请求限制。</strong>通知、Git、镜像仓库和 S3 备份的请求拒绝连向云元数据和链路本地地址。见<a href="#outbound">面板会连接哪些外部服务</a>。</li>
+<li><strong>登录加固。</strong>除按 IP 限速外再按账号限速；经 HTTPS 访问时会话 cookie 带 <code>Secure</code>。</li>
+<li><strong>单台主机写登录用户。</strong><code>servers</code> 里的主机可以写成 <code>user@host</code>，用这个用户登录；端口仍取 <code>ssh.port</code>（Kamal 2.12 忽略主机上写的端口，不一致时面板报错并说明怎么改），带用户名的 IPv6 写法 Kamal 解析不了，面板会拒绝。</li>
+</ul>
+<h3 id="v0-1-0">v0.1.0</h3>
 <ul>
 <li><strong>解读发布失败。</strong>发布失败时，面板会读取输出，给出可能的原因、修复建议和一条可以直接复制的命令——原始输出仍然保留在旁边。</li>
 <li><strong>只在翻转时通知。</strong>规则的结果从「通过」翻到「失败」时通知，翻回来时发恢复通知，而不是每轮评估都发。</li>
@@ -318,16 +337,6 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <li><strong>在 destination 之间晋升版本。</strong>把某个 Kamal destination（比如 <code>staging</code>）上运行的版本，用 <code>--skip-push</code> 发布到另一个（<code>production</code>）：同一个镜像，不重新构建；和普通发布一样有确认页、锁和审计。</li>
 <li><strong>accessory 数据库定时备份。</strong>PostgreSQL、MySQL、MariaDB 类型的 accessory 通过 SSH 在容器内导出，使用容器环境变量里已有的账号密码，gzip 压缩后按计划上传到 S3 兼容存储（AWS S3、Cloudflare R2、MinIO、阿里云 OSS 等），保留份数可设。下载链接 5 分钟有效并记入审计；应用页给出恢复命令。另有「备份失败」告警条件。</li>
 <li>总览页的<strong>「需要处理」清单</strong>，汇总那些不会自己好的问题（备份失败或逾期、证书快到期、配置无法解析、通知渠道发不出去）；<strong>每周一摘要</strong>，发到勾选了它的通知渠道；<strong>公开状态页</strong>，地址 <code>/status</code>，只展示你挑选的应用的公开名称（公开时必须填写）和状态，不会出现主机或版本；以及面板有新版本时给管理员的提示（设置 <code>PANEL_UPDATE_CHECK=false</code> 可关闭检查）。</li>
-</ul>
-<h3 id="next-release">已在 main、下个版本发布</h3>
-<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前仍是 v0.1.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
-<ul>
-<li><strong>安全发布。</strong>deploy.yml 可以跟随 Git、部署冻结、回滚后自动暂停、CI 闸门、受保护应用需第二人批准、排队期间配置变了就拒绝，以及部署后自动验证。见<a href="#safe-release">安全发布</a>。</li>
-<li><strong>MCP。</strong>Claude Code、Cursor 等客户端用个人令牌（<code>kpm_…</code>）查询面板，默认关闭，由 admin 开启；按应用开启后还能提交部署和重启申请，在面板确认后才执行。见 <a href="#mcp">MCP</a>。</li>
-<li><strong>应用配置只有 admin 能改。</strong>developer 成员不能再修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态；解析 deploy.yml 的子进程不再继承面板的环境变量。见<a href="#roles">角色</a>。</li>
-<li><strong>SSH 主机指纹。</strong>首次连接记录主机指纹，变了就拒绝连接，admin 可在应用概览「主机指纹」里重置。见<a href="#security">安全边界</a>。</li>
-<li><strong>出站请求限制。</strong>通知、Git、镜像仓库和 S3 备份的请求拒绝连向云元数据和链路本地地址。见<a href="#outbound">面板会连接哪些外部服务</a>。</li>
-<li><strong>登录加固。</strong>除按 IP 限速外再按账号限速；经 HTTPS 访问时会话 cookie 带 <code>Secure</code>。</li>
 </ul>
 </section>
 <section><h2 id="not-doing">刻意不做的事</h2>
@@ -344,8 +353,8 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <td>面板永远不碰你的源代码。它用 <code>kamal deploy --skip-push</code> 发布 CI 已经构建并推送好的版本。</td>
 </tr>
 <tr>
-<td>自动发布</td>
-<td>每一次发布都由人发起——在 destination 之间晋升版本也一样。没有推送即发布，没有定时发布。</td>
+<td>默认自动发布、定时发布</td>
+<td>发布默认由人发起——在 destination 之间晋升版本也一样。v0.3.0 起可以按应用打开「CI 通过后自动发布」，只跟默认分支，冻结、暂停和第二人批准照常生效（见<a href="#safe-release">安全发布</a>）；没有定时发布。</td>
 </tr>
 <tr>
 <td><code>kamal app exec</code> / 任意远程 shell</td>
@@ -357,7 +366,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </tr>
 <tr>
 <td>写 Git</td>
-<td>Git token 是只读的；<code>deploy.yml</code> 靠手工粘贴，或开启后从仓库读取；面板从不提交、打 tag 或创建合并请求。</td>
+<td>Git token 默认只读；<code>deploy.yml</code> 靠手工粘贴，或开启后从仓库读取；面板从不提交、打 tag 或创建合并请求。v0.3.0 起可以选择把部署结果回写成 GitHub Deployments / GitLab 部署记录，只有这一项需要写权限（见 <a href="#git">Git 集成</a>）。</td>
 </tr>
 <tr>
 <td>支持 Kamal 1.x</td>
