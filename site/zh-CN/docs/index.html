@@ -46,6 +46,7 @@
           <li><a href="#security">安全边界</a></li>
           <li><a href="#deploy">部署面板</a></li>
           <li><a href="#roles">角色</a></li>
+          <li><a href="#app-config">应用配置</a></li>
           <li><a href="#writes">面板是怎么执行写操作的</a></li>
           <li><a href="#git">Git 集成</a></li>
           <li><a href="#deploy-reporting">部署上报（可选）</a></li>
@@ -55,6 +56,7 @@
           <li><a href="#metrics">资源监控</a></li>
           <li><a href="#collection">采集设置</a></li>
           <li><a href="#retention">数据保留</a></li>
+          <li><a href="#backups">备份</a></li>
           <li><a href="#new">各版本新增</a></li>
           <li><a href="#not-doing">刻意不做的事</a></li>
           <li><a href="#scale">规模上限</a></li>
@@ -91,13 +93,22 @@
 <li><strong>SSH 主机指纹首次信任。</strong>面板自己的 SSH 连接（状态与指标采集、日志、部署锁检查、备份）第一次连接某台主机时记下它的公钥指纹，之后指纹变了就拒绝连接，并提示可能有人冒充这台主机。主机重装或换过密钥后，由 admin 在应用概览的「主机指纹」里重置（写入审计），下次连接记录新指纹。<code>kamal</code> 命令（发布和各项操作）自己的 SSH 连接不归这里管。</li>
 <li><strong>登录限速。</strong>每个 IP 3 分钟内最多 10 次登录尝试；同一账号 15 分钟内失败 20 次后，换 IP 也不能再试。成功登录过这个账号的浏览器单独计数，别人猜密码锁不住账号本人。通过 HTTPS 访问时，会话 cookie 带 <code>Secure</code>。</li>
 </ul>
+<h3 id="two-factor">两步验证</h3>
+<p><em>下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>。</em></p>
+<p>登录时除了密码还要输入手机验证器上的验证码，密码泄露也登录不了面板。每个人自己开启，默认不开：账户菜单 → <strong>两步验证</strong> →「开启两步验证」，用验证器应用（Google Authenticator、Microsoft Authenticator、1Password 等）扫描二维码（扫不了就手动输入密钥），再输入 6 位验证码和当前密码。开启后其他设备上的登录会退出，页面<strong>只显示一次</strong> 10 个恢复码，每个只能用一次，面板只存它们的摘要。</p>
+<ul>
+<li><strong>登录。</strong>密码正确后进入第二步，输入验证器上的 6 位验证码或一个恢复码才算登录成功。第二步 5 分钟内有效，同一个验证码不能用两次。每个账号 15 分钟内最多输错 5 次，换浏览器、换 IP 都不会重新计数；每个 IP 3 分钟 10 次的限制照常生效。</li>
+<li><strong>关闭、重新生成恢复码。</strong>都要输入当前密码；关闭还要一个验证码或恢复码。重新生成后旧的恢复码全部作废。</li>
+<li><strong>管理员。</strong>在<strong>人员</strong>页编辑某个账号时能看到它是否开启；对方手机和恢复码都丢了时，可以在这里替对方<strong>关闭</strong>，对方登录后可以重新开启。管理员不能替别人开启，也不能在这里关闭自己的。唯一的管理员自己的手机和恢复码都丢了时，只能进容器执行 <code>bin/rails runner 'User.find_by(email_address: "...").disable_two_factor!'</code>。</li>
+<li>开启、关闭、管理员关闭、重新生成恢复码和用恢复码登录（附剩余个数）都写审计。MCP 的个人令牌不经过两步验证。</li>
+</ul>
 <h3 id="outbound">面板会连接哪些外部服务</h3>
 <p>除了 SSH 到你的主机，面板还会主动发起 HTTPS 请求。这些请求都经过同一个客户端，默认超时 5 秒；用到的凭据都只有 admin 能管理：</p>
 <ul>
 <li><strong>Git 平台</strong>（GitHub、GitLab、Gitee，含私有部署）—— 为发布标签页读取 commit、tag、CI 状态、对比和仓库里的 deploy.yml，默认只读 token（开启部署结果回写时需要写权限）。token 每次调用都会发往连接的 API 地址，所以<strong>修改这个地址必须重新填写 token</strong>：已存的 token 永远不会被发往新地址，哪怕操作者拿到了编辑表单（比如 admin 会话被劫持）。</li>
 <li><strong>你的镜像 registry</strong> —— 对列表里的每个版本发一次 Docker Registry v2 manifest 请求，判断镜像是否就绪。应用的 registry 凭据<strong>只会发往它登记的那台 server</strong>：不匹配或没有凭据时匿名探测，结果仅供参考——探测永远不会阻止发布；但凭据登记了地址而 <code>deploy.yml</code> 的 <code>registry.server</code> 指向别处时，发布会直接报错，不会把密码交给 Kamal。凭据从不走明文 HTTP。</li>
 <li><strong>通知渠道</strong> —— webhook、飞书和 Slack 的地址（只允许 HTTPS），以及发邮件用的 SMTP。webhook 地址本身就是凭据，所以加密存储、打码显示。投递或「发送测试」失败时，面板<strong>只回传 HTTP 状态码</strong>，从不回显响应内容：目标是 admin 填的地址，可能指向内网，把那边的回应原样显示出来，等于让测试按钮变成读取内网页面的工具。</li>
-<li><strong>S3 兼容存储</strong> —— 上传和清理 accessory 数据库备份，使用 admin 在备份设置里填写的访问密钥。</li>
+<li><strong>S3 兼容存储</strong> —— 上传和清理 accessory 数据库备份（下个版本起还有面板自身备份，存储类型可以选阿里云 OSS、私有存储或面板主机上的本地目录，本地目录不发请求；见<a href="#backups">备份</a>），使用 admin 在备份设置里填写的访问密钥。</li>
 </ul>
 <p>以上出站请求都<strong>拒绝连向云元数据和链路本地地址</strong>：<code>169.254.0.0/16</code>（AWS、GCP、Azure、腾讯云的元数据）、<code>100.100.100.200</code>（阿里云元数据）、<code>0.0.0.0/8</code>、<code>fe80::/10</code>、<code>fd00:ec2::254</code>，包括十进制、十六进制、IPv4-mapped、NAT64 等写法。域名在连上之后按实际对端地址检查。内网和回环地址照常可用：自建 GitLab、局域网 MinIO、内网 webhook 不受影响。配了 HTTP 代理时由代理解析域名，面板只能拦下直接写成 IP 的地址。</p>
 <p>主机监控数据<strong>按应用</strong>存储：被多个应用共用的主机由每个应用各采集一次，这样任何应用都不会读到由另一个应用的 SSH 配置产生的数据。</p>
@@ -124,9 +135,10 @@
 <ul>
 <li><strong>它按设计就是单机的。</strong> 状态存在 SQLite 里，Solid Queue 跑在 Puma 进程内。加第二台 <code>web</code> 主机不会让面板更稳，只会让你得到两个各持一半真相、而且互不知情的面板。</li>
 <li><strong>Solid Queue 必须在运行。</strong> 状态轮询、操作与发布、资源采集（每分钟）、告警评估（每 30 秒）、通知投递和每天的数据清理都是 Solid Queue 任务。自带的 <code>deploy.yml</code> 设置了 <code>SOLID_QUEUE_IN_PUMA: true</code>，让 Puma 进程内启动 Solid Queue；如果你去掉它，就得用别的方式运行 <code>bin/jobs</code>，否则面板显示的数据会过期，也永远不会告警。</li>
-<li><strong>存储卷里放着加密后的 SSH 私钥</strong>，还有 registry 密码、Git token 和 webhook 地址。备份这个卷，等同于备份了通往面板所管理的每一台服务器的访问凭据。请以对待那些私钥的谨慎程度对待这份备份 —— 另外注意，丢失那三个 <code>AR_ENCRYPTION_*</code> 值会让这个卷<strong>永久无法解密</strong>，那意味着每一项密钥都得重新录入。</li>
+<li><strong>存储卷里放着加密后的 SSH 私钥</strong>，还有 registry 密码、Git token 和 webhook 地址。备份这个卷，等同于备份了通往面板所管理的每一台服务器的访问凭据。请以对待那些私钥的谨慎程度对待这份备份 —— 另外注意，丢失那三个 <code>AR_ENCRYPTION_*</code> 值会让这个卷<strong>永久无法解密</strong>，那意味着每一项密钥都得重新录入。下个版本起可以在<strong>设置 → 备份存储</strong>里开启面板自身备份，每天复制一份数据库，但这三个值不在备份里，需要另外保存（见<a href="#panel-backup">面板自身备份</a>）。</li>
 </ul>
 <p>仓库里的 <code>.kamal/hooks/pre-deploy</code> 和 <code>post-deploy</code> 就是<a href="#deploy-reporting">部署上报</a>一节里那两段片段的可复用版本：它们从环境变量读取 <code>PANEL_URL</code> 和 <code>PANEL_TOKEN</code>，在这两个变量未设置时静默退出，这样一个还没接入面板的仓库就不会在每次部署时对着空气发请求。</p>
+<p>下个版本的镜像把 Thruster 的响应写超时 <code>HTTP_WRITE_TIMEOUT</code> 从默认的 30 秒改成了 3600 秒（1 小时），通过面板下载存在本地目录里的大备份文件时不会被中途截断。这个设置对所有请求生效。</p>
 <h3 id="first-admin">第一个 admin 账号</h3>
 <p>永远不存在默认密码 —— 一个自带公开凭据的面板比完全没有鉴权更糟，因为它看起来是受保护的。还没有任何用户时，面板启动会在日志里打印一条<strong>一次性设置链接</strong>，打开它在浏览器里创建第一个 <code>admin</code>：</p>
 <div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">bin/kamal</span> app logs <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span></code></pre></div>
@@ -135,7 +147,7 @@
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>一个强而唯一的密码<span class="op">&gt;</span> <span class="dt">\</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bin/rails <span class="ex">db:seed</span></span></code></pre></div>
 <p><code>db/seeds.rb</code> 是幂等的（按邮箱做 <code>find_or_create_by!</code>），所以重新部署时再跑一次 <code>db:seed</code> 是安全的，不会重置已存在账号的密码。如果 <code>KAMAL_PANEL_ADMIN_EMAIL</code> 没有设置，灌种子什么也不做 —— 任何账号，无论是不是 <code>admin</code>，都不会被隐式创建。</p>
-<p>第一个 admin 存在之后，后续人员在面板内的<strong>人员</strong>页管理（<code>/users</code>，仅 admin 可见）：新建账号、设置角色、指派按应用的成员关系、停用。这里刻意<strong>没有删除</strong> —— 审计记录引用 <code>users.id</code> 而审计日志不可删除，所以离职的人是被<em>停用</em>，停用会同时立即销毁其已登录会话。同样刻意没有自助注册流程。每个人在账户菜单里选择自己的界面语言（English 或简体中文）。</p>
+<p>第一个 admin 存在之后，后续人员在面板内的<strong>人员</strong>页管理（<code>/users</code>，仅 admin 可见）：新建账号、设置角色、指派按应用的成员关系、停用。这里刻意<strong>没有删除</strong> —— 审计记录引用 <code>users.id</code> 而审计日志不可删除，所以离职的人是被<em>停用</em>，停用会同时立即销毁其已登录会话。同样刻意没有自助注册流程。每个人在账户菜单里选择自己的界面语言（English 或简体中文）。下个版本起，英文界面不再出现写死的中文提示；后台任务存下的文字（轮询时的配置解析错误、操作被拦下的原因、hook 上报被拒的原因）统一用面板默认语言（简体中文），和告警通知一样，不跟随发起人的界面语言。</p>
 <h3 id="self-manage">不要用面板管理面板自己</h3>
 <p>把面板加进它自己的应用列表是个坑，而面板并不会拦你 —— 所以这里只能用一段警告代替。</p>
 <p><em>从</em>面板里重启、停止或发布面板，会在它执行自己命令的中途把进程杀掉。你会得到：一条永远停在 <code>pending</code> 的审计记录、一个断在半行的实时输出面板，以及可能仍然被持有在主节点上的 Kamal 部署锁，还得有人手动去强制解锁。那条 <code>pending</code> 记录不是数据损坏 —— 它恰恰兑现了审计设计的承诺（「有人发起过这次操作」），而在这种情况下它是唯一留下的痕迹。</p>
@@ -144,8 +156,8 @@
 <section><h2 id="roles">角色</h2>
 <p>所有已登录用户都能看到所有应用、总览、部署历史、资源监控、告警和告警规则，区别在于能<em>做</em>什么。</p>
 <ul>
-<li><strong>admin</strong> —— 全部权限：添加、编辑和停用应用，修改应用配置（deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态）；管理 SSH 与 registry 凭据、Git 连接、通知渠道、告警规则、部署冻结和人员；给应用分配凭据和成员、打开第二人批准和「部署时应用仓库里的配置」；开启 MCP；重置主机指纹；对任意应用发布、查日志、执行任意操作。</li>
-<li><strong>developer</strong> —— 可以发布、查日志、执行全部操作（重启、停止、启动、维护/恢复上线、回滚、accessory 与 proxy 重启、prune、强制解锁）以及重新生成上报 token、恢复回滚后暂停的部署、批准别人的部署申请，但<strong>仅限于自己是成员的那些应用</strong>。成员关系由 admin 按应用逐个指派。在应用编辑页只能改名称、分支和版本格式；deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态只有 admin 能改。在自己不属于的应用上，developer 只有只读视图——而且看不了日志。</li>
+<li><strong>admin</strong> —— 全部权限：添加、编辑和停用应用，修改应用配置（deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态）；管理 SSH 与 registry 凭据、Git 连接、通知渠道、告警规则、部署冻结和人员；给应用分配凭据和成员、打开第二人批准和「部署时应用仓库里的配置」；开启 MCP；重置主机指纹；对任意应用发布、查日志、执行任意操作。下个版本起还有：执行「重建并升级代理」和「初始化主机（安装 Docker）」、恢复配置版本、设置面板自身备份、替别人关闭两步验证。</li>
+<li><strong>developer</strong> —— 可以发布、查日志、执行操作（重启、停止、启动、维护/恢复上线、回滚、accessory 与 proxy 重启、prune、强制解锁，以及下个版本起的<a href="#aliases">一次性命令</a>）以及重新生成上报 token、恢复回滚后暂停的部署、批准别人的部署申请，但<strong>仅限于自己是成员的那些应用</strong>。成员关系由 admin 按应用逐个指派。在应用编辑页只能改名称、分支和版本格式；deploy.yml、destination 覆盖、secrets、hooks、仓库地址和公开状态只有 admin 能改；下个版本起能看<a href="#config-history">配置历史</a>，但不能恢复。下个版本新增的「重建并升级代理」和「初始化主机（安装 Docker）」会改动整台主机，只有 admin 能执行。在自己不属于的应用上，developer 只有只读视图——而且看不了日志。</li>
 <li><strong>ops</strong> —— 全局只读，另外可以查看任意应用的<strong>日志</strong>（日志页、日志标签页和不做变更的日志动作）。不能发布，也不能执行任何会改变状态的操作。</li>
 </ul>
 <div class="table-wrap"><table>
@@ -156,7 +168,9 @@
 <tr><td>看状态、历史、监控、告警</td><td>可以</td><td>可以</td><td>可以</td><td>可以</td></tr>
 <tr><td>查日志</td><td>可以</td><td>可以</td><td>不可以</td><td>可以</td></tr>
 <tr><td>发布、回滚、执行操作</td><td>可以</td><td>可以</td><td>不可以</td><td>不可以</td></tr>
-<tr><td>修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
+<tr><td>看配置历史（下个版本起）</td><td>可以</td><td>可以</td><td>不可以</td><td>不可以</td></tr>
+<tr><td>修改 deploy.yml、destination 覆盖、secrets、hooks、仓库地址、公开状态，恢复配置版本</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
+<tr><td>重建并升级代理、初始化主机（下个版本起）</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
 <tr><td>添加应用，管理凭据、Git 连接、通知渠道、告警规则、部署冻结、人员</td><td>可以</td><td>不可以</td><td>不可以</td><td>不可以</td></tr>
 </tbody>
 </table></div>
@@ -165,6 +179,27 @@
 <p><strong>添加应用、修改应用配置等价于在面板自己的主机上执行代码。</strong> <code>deploy.yml</code> 会被 ERB 求值，secrets 和 hooks 也会被执行（见<a href="#security">安全边界</a>），这也正是它们仅限 admin 的原因。</p>
 </blockquote>
 <p>破坏性操作光有角色还不够：提交前会先列出受影响的主机和角色，影响最大的几个还要求你手动输入应用名称（见<a href="#writes">下一节</a>）。每一次操作和发布都会在<strong>执行之前</strong>先写入审计日志（状态 <code>pending</code>），并且这份日志既无法从界面删除，也无法通过 Active Record 删除。</p>
+</section>
+<section><h2 id="app-config">应用配置</h2>
+<p><em>本节两项都是下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>。</em></p>
+<p>应用的 deploy.yml、destination 覆盖、<code>.kamal/secrets</code> 和 hooks 在应用编辑页修改，只有 admin 能改（见<a href="#roles">角色</a>）。</p>
+<h3 id="secrets">逐个变量修改 .kamal/secrets</h3>
+<p>编辑页按变量列出已保存的 <code>.kamal/secrets</code>：只显示变量名，值保存后不再显示。每行有一个「新值」输入框和「删除」勾选，填了新值才会替换，留空保持原值；「新增变量」加一行，填变量名和值。改动要等下一次部署才生效，线上容器还在用旧值。</p>
+<ul>
+<li>只改动涉及的那几行：注释、<code>$(kamal secrets fetch …)</code> 这类命令行和原有顺序都原样保留；同名变量写了多次时只改最后一行。</li>
+<li>deploy.yml 引用了（<code>env.secret</code>、<code>builder.secrets</code>、registry 里 <code>[NAME]</code> 写法的变量）、这里还没定义的变量会列出来，不补上的话下次部署会报 "Secret not found"；应用已绑定 registry 凭据时不提示 registry 密码变量。</li>
+<li>原来的整段文本框收进「整段替换」折叠区，粘贴整个文件或写 <code>$(kamal secrets fetch …)</code> 这类命令时用；这里填了内容就整段替换，逐个修改不再生效。值里同时有 <code>$</code> 和单引号或换行，或者以反斜杠结尾时，逐个修改写不了，会提示改用整段替换。</li>
+<li>审计只记变量名和新增、修改、删除，不记值。</li>
+</ul>
+<h3 id="config-history">配置历史</h3>
+<p>应用页「历史」标签里的「配置历史」记录在面板里对 deploy.yml、destination、destination 配置文件、hooks 和 <code>.kamal/secrets</code> 的每一次改动：版本号、时间、修改人、来源（编辑、部署前从仓库应用、恢复自 #n）和改了哪几项。点「查看」看这一版和上一版的逐行差异。</p>
+<ul>
+<li>能打开编辑页的人能看：admin 和该应用的 developer 成员；ops 和非成员看不到。</li>
+<li>只有 admin 能「恢复到这个版本」：把 deploy.yml、destination 和它的配置文件、hooks 换成那一版的内容，记一个新版本和一条「恢复配置版本」审计，下一次部署起生效；恢复前照常检查 deploy.yml 能否解析。</li>
+<li><code>.kamal/secrets</code> 不存值：只记变量名和值的摘要，能看出哪个变量新增、修改、删除，但不能恢复。hooks 只写不读，历史里只列脚本名。</li>
+<li>每个应用保留最近 100 个版本。已有应用升级后第一次改配置时，会先把改之前的状态记成「最早记录的版本」，所以第一次改动就有差异可看。</li>
+<li>开了「部署时应用仓库里的配置」的应用，这里记的是面板里存的那份，仓库里的改动请看 Git 历史；恢复的内容会在下一次部署时被仓库里的配置替换。</li>
+</ul>
 </section>
 <section><h2 id="writes">面板是怎么执行写操作的</h2>
 <p>面板<strong>从不自己拼装远程命令</strong>。每个操作都是在一个受限子进程里调用真正的 <code>kamal</code> CLI，因此行为与你自己敲命令完全一致 —— 包括你自己的钩子、<code>kamal-proxy</code> 的路由切换，以及健康检查。如果基于 <code>Kamal::Commands::App</code> 重新实现一遍，就等于要长期维护第二套必须永远和 Kamal 保持一致的实现。</p>
@@ -184,11 +219,14 @@
 <tr><td>accessory 重启</td><td><code>kamal accessory restart &lt;name&gt;</code> —— 停止再启动同一个容器</td><td>对话框</td></tr>
 <tr><td>accessory 重建</td><td><code>kamal accessory reboot &lt;name&gt;</code> —— 删除容器并启动一个新的</td><td>手输应用名</td></tr>
 <tr><td>proxy 重启</td><td><code>kamal proxy restart</code> —— kamal-proxy 由该主机上所有应用共用</td><td>手输应用名</td></tr>
+<tr><td>重建并升级代理</td><td><code>kamal proxy reboot --rolling --confirmed</code> —— 逐台删除旧的 kamal-proxy，按当前 Kamal 要求的版本和配置重建，每台重建期间这台主机上所有应用的请求会中断片刻。Kamal 升级后发布提示 kamal-proxy "is too old"，或改了 deploy.yml 里 proxy 的运行配置时用。仅 admin，下个版本起</td><td>手输应用名</td></tr>
 <tr><td>prune</td><td><code>kamal prune all</code> —— 清理旧的已停止容器和不用的镜像；被清理的版本无法再回滚</td><td>对话框</td></tr>
+<tr><td>初始化主机（安装 Docker）</td><td><code>kamal server bootstrap</code> —— 在应用和 accessory 的主机中还没有 Docker 的那些上，以 root（或通过 sudo）下载并执行 get.docker.com 的安装脚本，并把 SSH 用户加入 docker 组；已装好的主机跳过。仅 admin，下个版本起</td><td>对话框</td></tr>
 <tr><td>强制解锁</td><td><code>kamal lock release</code></td><td>手输应用名</td></tr>
+<tr><td>一次性命令</td><td><code>kamal &lt;alias&gt; --version &lt;运行中的版本&gt;</code> —— 运行 deploy.yml 里 <code>aliases</code> 定义的 <code>app exec</code> / <code>accessory exec</code>，见<a href="#aliases">一次性命令</a>。下个版本起</td><td>对话框</td></tr>
 </tbody>
 </table></div>
-<p>目标——重启的主机、accessory 操作的 accessory——必须是应用自己的 <code>deploy.yml</code> 里声明过的，版本必须符合 Docker 的 tag 语法；两者都在服务端、在写审计和执行之前校验。任何地方都没有自由文本命令输入框，加一个就会让这里所有其他安全决策失效。</p>
+<p>目标——重启的主机、accessory 操作的 accessory、一次性命令的 alias——必须是应用自己的 <code>deploy.yml</code> 里声明过的，版本必须符合 Docker 的 tag 语法；两者都在服务端、在写审计和执行之前校验。任何地方都没有自由文本命令输入框，加一个就会让这里所有其他安全决策失效。</p>
 <p>几个值得知道的后果：</p>
 <ul>
 <li>私钥是通过<strong>每次调用新建的 <code>ssh-agent</code></strong> 注入的（<code>ssh-add -</code> 从标准输入读取）；它从不落盘，连 0600 权限的临时文件都不写。应用的 registry 凭据也以同样方式交给 Kamal，作为它 <code>deploy.yml</code> 里指定的那个环境变量。</li>
@@ -197,6 +235,14 @@
 </ul>
 <p>因为面板不把命令的退出码当作最终结论，动作结束后会触发一小段密集轮询：「到底成没成功」这个答案来自新鲜的 <code>docker ps</code> 观测结果，而不是 CLI 的返回码。</p>
 <p>回滚只会列出它能证明可回滚的版本：<code>kamal rollback</code> 要求那个版本的容器在<strong>每一台</strong>主机上都还在，否则会拒绝执行；而面板本来就持有每台主机完整的 <code>docker ps --all</code> —— 所以不可用的版本会以置灰形式列出，并指明容器已经在哪台主机上被清理掉了，而不是等你点下去之后才报错。</p>
+<h3 id="aliases">一次性命令</h3>
+<p><em>下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>。</em></p>
+<p>操作页的「一次性命令」列出 deploy.yml 里 <code>aliases:</code> 定义的命令，比如 <code>migrate: app exec --reuse "bin/rails db:migrate"</code>。点「运行」后在线上正在运行的版本里执行，不需要终端，输出实时显示；和其他操作一样先检查部署锁、写审计。以前要在本地备齐 Kamal 环境和 secrets 才能跑，也没有审计。</p>
+<ul>
+<li>命令只来自 deploy.yml，只有 admin 能写；该应用的 developer 成员只能运行 admin 写好的命令，面板仍然不接受任意命令。admin 在 alias 里写的命令成员都能运行，确认框会显示完整命令、主机和版本。</li>
+<li>只放行不需要终端的 <code>app exec</code> 和 <code>accessory exec</code>。不能运行的 alias 也会列出来，按钮置灰并写明原因：和 Kamal 自带的命令同名（或是它的前缀）；带了 <code>-i</code>（需要终端）、<code>-c</code>、<code>-d</code>（改用别的配置）或 <code>--</code>；不是 exec（部署、重启这类操作用对应的按钮）；指向的 accessory 不在配置里。</li>
+<li>版本由面板选定为当前运行的版本；还不知道线上在跑哪个版本，或运行状态已过期时，暂时不能运行。带 <code>-p</code> 的只在主节点上跑，<code>accessory exec</code> 只在那个 accessory 的主机上跑。</li>
+</ul>
 <h3 id="panel-deploy">从面板发布</h3>
 <p>面板发布的是 CI <strong>已经构建并推送</strong>的版本。<code>--skip-push</code> 让 Kamal 在主机上拉取镜像，而不是构建它：面板没有源码，也从不构建。</p>
 <ol>
@@ -309,8 +355,42 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <p>面板每天清理一次自己采集的数据：状态快照（每台主机保留最新的一条和最新一条可达的记录）、kamal-proxy 路由、容器与主机监控数据、已恢复的告警，默认保留 <strong>7 天</strong>——这也是所有图表和历史视图能看到的最远范围。在<a href="#collection">采集设置</a>里改 <code>retention.days</code>（1–90）可以调长或调短。pending 和 firing 状态的告警是实时状态，从不清理。</p>
 <p>刻意不清理的：<strong>审计日志</strong>（按设计不可删除）和<strong>部署历史</strong>——一份很小、永久保存的「什么时候发布了什么」的记录，回滚和事后复盘都要靠它。日志本身根本不存储，需要时从 <code>docker logs</code> 读取。</p>
 </section>
+<section><h2 id="backups">备份</h2>
+<p>accessory 数据库备份（v0.1.0 起，见<a href="#v0-1-0">v0.1.0</a>）和面板自身备份（下个版本起）都存到 admin 在<strong>设置 → 备份存储</strong>里添加的存储。</p>
+<h3 id="backup-storage">备份存储</h3>
+<p>v0.3.0 只支持 S3 兼容存储。下个版本起，添加存储时先选存储类型，表单只显示这种类型要填的字段：</p>
+<ul>
+<li><strong>本地（面板主机上的目录）</strong>——面板容器里的绝对路径，默认 <code>/rails/storage/backups</code>（在面板的数据卷里）；想放到另一块盘或 NAS，先把它挂载进容器再填路径。下载时由面板直接发文件。本地备份和面板在同一台主机上，主机损坏会一起丢，最好再配一个异地存储。</li>
+<li><strong>阿里云 OSS</strong>——选地域，访问地址自动生成；面板跑在同地域的阿里云 ECS 上时可以勾「使用内网地址」。</li>
+<li><strong>其他 S3 兼容存储</strong>——AWS S3、腾讯云 COS、华为云 OBS、Cloudflare R2 等，填访问地址、存储桶、区域和访问密钥。</li>
+<li><strong>私有存储</strong>——MinIO、Ceph 等自建 S3 兼容服务，内网地址和 http 也可以。</li>
+</ul>
+<p>存储有了备份记录后不能再改类型，需要换存储时新建一个。还在被备份计划或面板自身备份使用的存储不能删除。</p>
+<h3 id="panel-backup">面板自身备份</h3>
+<p><em>下个版本起可用，见<a href="#next-release">已在 main、下个版本发布</a>。</em></p>
+<p>面板自己的数据库里存着用户、应用配置、<code>.kamal/secrets</code>、hooks、SSH 私钥、审计和告警规则，常常是这些东西唯一的一份。在<strong>设置 → 备份存储</strong>页的「面板自身备份」里选一个存储就开启了（默认「不备份」），保留份数 1–90，默认 7 份：</p>
+<ul>
+<li>每天 2:47 复制一份数据库的一致快照，gzip 后存到 <code>前缀/kamal-panel/</code> 下，超出保留份数的旧备份从存储里删除。</li>
+<li>「立即备份」马上跑一次。下载时，对象存储给 5 分钟有效的链接，本地目录由面板直接发文件。只有 admin 能用；开启、关闭、立即备份和下载都写审计。</li>
+<li>开启后最近一次备份失败时，总览页的「需要处理」清单会提示 admin。</li>
+</ul>
+<p><strong>加密密钥不在备份里。</strong>备份里的 SSH 私钥、密码等是用面板的加密密钥（<code>AR_ENCRYPTION_*</code>）加密的，恢复时必须用原来那套密钥启动，否则这些数据读不出来。如果密钥是首次启动时自动生成的（存在数据卷的 <code>storage/panel_secrets.yml</code> 里），卷丢了密钥也就没了：请把这个文件另外保存好，或把里面的值改成环境变量（见<a href="#quick-start">快速试用</a>）。</p>
+<p>恢复步骤写在同一页的「怎么从备份恢复」里：停掉面板容器（保留数据卷）；下载一份备份，在数据卷的 storage 目录里替换数据库，并删掉旧的 WAL 文件；用原来的密钥启动面板，登录后检查应用和凭据是否正常。</p>
+</section>
 <section><h2 id="new">各版本新增</h2>
 <p>这里只做简要说明，具体设置以面板界面上的说明为准。</p>
+<h3 id="next-release">已在 main、下个版本发布</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前是 v0.3.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
+<ul>
+<li><strong>两步验证（TOTP）。</strong>每个人在账户菜单 →「两步验证」里自己开启，需要当前密码；10 个恢复码只显示一次；管理员只能替别人关闭，不能开启。见<a href="#two-factor">两步验证</a>。</li>
+<li><strong>面板自身数据库定时备份。</strong>在设置 → 备份存储里选一个存储即开启，每天 2:47 执行，默认保留 7 份；加密密钥不在备份里，需要另外保存；恢复步骤见页面。备份存储新增本地目录、阿里云 OSS 和私有存储（MinIO 等）几种类型。见<a href="#backups">备份</a>。</li>
+<li><strong>一次性命令。</strong>操作页运行 deploy.yml 里 aliases 定义的命令，只放行不需要终端的 app exec / accessory exec，写审计；admin 写命令，应用成员可以运行。见<a href="#aliases">一次性命令</a>。</li>
+<li><strong>重建并升级代理、初始化主机。</strong>操作页新增「重建并升级代理」（<code>kamal proxy reboot --rolling</code>，Kamal 升级后发布提示 kamal-proxy "is too old" 时用）和「初始化主机（安装 Docker）」（<code>kamal server bootstrap</code>），只有 admin 能执行；发布失败的解读也会指向这两个按钮。见<a href="#writes">面板是怎么执行写操作的</a>。</li>
+<li><strong>.kamal/secrets 按变量修改。</strong>逐个新增、修改、删除变量，值不显示，注释和 <code>$(kamal secrets fetch …)</code> 行原样保留；提示 deploy.yml 引用了但还没定义的变量；原来的整段编辑收进「整段替换」。见<a href="#secrets">逐个变量修改 .kamal/secrets</a>。</li>
+<li><strong>配置历史。</strong>在面板里改 deploy.yml、destination、hooks 或 secrets 都记一个版本，可以看逐行差异，admin 可以恢复 deploy.yml、destination 和 hooks；secrets 只记变量名和值的摘要。见<a href="#config-history">配置历史</a>。</li>
+<li><strong>界面语言。</strong>英文界面不再显示写死的中文提示；后台任务存下的文字统一用面板默认语言（简体中文）。</li>
+<li><strong>镜像。</strong>Thruster 的响应写超时 <code>HTTP_WRITE_TIMEOUT</code> 改成 3600 秒（默认 30 秒），通过面板下载本地目录里的大备份不会被截断；对所有请求生效。</li>
+</ul>
 <h3 id="v0-3-0">v0.3.0</h3>
 <ul>
 <li><strong>CI 通过后自动发布。</strong>按应用开启，默认关闭，只有 admin 能开；只跟默认分支，冻结、回滚后暂停和第二人批准照常生效。见<a href="#safe-release">安全发布</a>。</li>
@@ -358,7 +438,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </tr>
 <tr>
 <td><code>kamal app exec</code> / 任意远程 shell</td>
-<td>这是唯一一个会把面板变成「网页版远程 shell」、并让本项目其他所有安全决策统统作废的功能。这是刻意的省略，不是待办事项。</td>
+<td>这是唯一一个会把面板变成「网页版远程 shell」、并让本项目其他所有安全决策统统作废的功能。这是刻意的省略，不是待办事项。下个版本起，操作页可以运行 admin 在 deploy.yml 的 <code>aliases</code> 里写好的、不需要终端的 <code>app exec</code> / <code>accessory exec</code>，成员只能运行、不能改；仍然没有任意命令输入框，也没有交互式 shell（见<a href="#aliases">一次性命令</a>）。</td>
 </tr>
 <tr>
 <td>存储日志或长期监控数据</td>
@@ -374,7 +454,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 </tr>
 <tr>
 <td>SSO</td>
-<td>账号存在面板自己的数据库里。共三种角色（admin、developer、ops），外加 developer 的按应用成员关系 —— 不接外部身份提供方。</td>
+<td>账号存在面板自己的数据库里。共三种角色（admin、developer、ops），外加 developer 的按应用成员关系 —— 不接外部身份提供方。下个版本起每个人可以开启<a href="#two-factor">两步验证</a>。</td>
 </tr>
 <tr>
 <td>超过约 50 台主机的机群</td>
