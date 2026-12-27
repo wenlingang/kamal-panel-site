@@ -46,6 +46,7 @@
           <li><a href="#security">Security posture</a></li>
           <li><a href="#deploy">Deploying the panel</a></li>
           <li><a href="#roles">Roles</a></li>
+          <li><a href="#app-config">App configuration</a></li>
           <li><a href="#writes">How the panel performs write operations</a></li>
           <li><a href="#git">Git integration</a></li>
           <li><a href="#deploy-reporting">Deploy reporting (optional)</a></li>
@@ -55,6 +56,7 @@
           <li><a href="#metrics">Resource metrics</a></li>
           <li><a href="#collection">Collection settings</a></li>
           <li><a href="#retention">Data retention</a></li>
+          <li><a href="#backups">Backups</a></li>
           <li><a href="#new">What's new</a></li>
           <li><a href="#not-doing">What it deliberately does not do</a></li>
           <li><a href="#scale">Scale ceiling</a></li>
@@ -91,13 +93,22 @@
 <li><strong>SSH host keys, trusted on first use.</strong> The panel's own SSH connections (status and metrics collection, logs, deploy-lock checks, backups) record each host's key fingerprint on the first connection and refuse to connect when it changes later, warning that something may be impersonating the host. After a host is reinstalled or its key rotated, an admin resets it under <strong>Host keys</strong> on the app's overview (audited), and the next connection records the new key. The SSH connections of <code>kamal</code> commands (deploys and actions) are not managed here.</li>
 <li><strong>Login rate limits.</strong> At most 10 sign-in attempts per IP every 3 minutes; after 20 failures for one account within 15 minutes, switching IPs doesn't help. A browser that has signed in to the account before is counted separately, so someone guessing the password can't lock its owner out. Over HTTPS, the session cookie is marked <code>Secure</code>.</li>
 </ul>
+<h3 id="two-factor">Two-step verification</h3>
+<p><em>Available from the next release, see <a href="#next-release">On main, in the next release</a>.</em></p>
+<p>Signing in asks for a code from your phone as well as your password, so a leaked password alone can't get into the panel. Each person turns it on for themselves; it is off by default. Account menu → <strong>Two-step verification</strong> → "Turn on two-step verification": scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password and the like), or type the key by hand, then enter the 6-digit code and your current password. Turning it on signs you out on other devices and shows 10 recovery codes <strong>only once</strong>; each works once, and the panel stores only their digests.</p>
+<ul>
+<li><strong>Signing in.</strong> After the right password comes a second step: the 6-digit code from the app, or one recovery code. The second step is good for 5 minutes, and the same code can't be used twice. Each account gets at most 5 wrong codes in 15 minutes, and switching browser or IP doesn't reset the count; the limit of 10 attempts per IP every 3 minutes still applies.</li>
+<li><strong>Turning it off, new recovery codes.</strong> Both take your current password; turning it off also takes a code or a recovery code. Making new recovery codes voids all the old ones.</li>
+<li><strong>Admins.</strong> Editing an account under <strong>People</strong> shows whether it is on, and if the person lost both their phone and their recovery codes, an admin can turn it <strong>off</strong> there; they can turn it on again after signing in. Admins can't turn it on for someone else, or turn off their own there. If the only admin loses both, the way out is <code>bin/rails runner 'User.find_by(email_address: "...").disable_two_factor!'</code> inside the container.</li>
+<li>Turning it on, turning it off, an admin turning it off, making new recovery codes and signing in with a recovery code (with how many are left) are audited. Personal MCP tokens don't go through two-step verification.</li>
+</ul>
 <h3 id="outbound">What the panel connects to</h3>
 <p>Besides SSH to your hosts, the panel makes outbound HTTPS requests. All of them go through one client with a 5-second default timeout, and all of their credentials are admin-managed:</p>
 <ul>
 <li><strong>Git providers</strong> (GitHub, GitLab, Gitee, self-hosted included) — commits, tags, CI status, compare views and the repository's deploy.yml for the deploy tab, with a token that is read-only by default (deploy result write-back needs write access). The token is sent to the connection's API URL on every call, so <strong>changing that URL requires typing the token again</strong>: an existing token is never sent to a new address, even by someone who has the edit form (a hijacked admin session, say).</li>
 <li><strong>Your image registry</strong> — one Docker Registry v2 manifest request per listed version, to tell whether the image is ready. The app's registry credential is <strong>only sent to the server it was registered for</strong>: a mismatched or missing credential probes anonymously, and the answer is advisory — the probe never blocks a deploy; but when the credential records a server and <code>registry.server</code> in <code>deploy.yml</code> points elsewhere, the deploy itself fails rather than hand the password to Kamal. Credentials never go over plain HTTP.</li>
 <li><strong>Notification channels</strong> — webhook, Feishu and Slack URLs (HTTPS only) and SMTP for email. A webhook URL is itself a credential, so it is stored encrypted and shown masked. When a delivery or a "send test" fails, the panel reports <strong>only the HTTP status code</strong>, never the response body: the target is an admin-entered URL that may point inside your network, and echoing whatever answered there would turn the test button into a way to read internal pages.</li>
-<li><strong>S3-compatible storage</strong> — uploading and pruning accessory database backups, with the access keys an admin enters in the backup settings.</li>
+<li><strong>S3-compatible storage</strong> — uploading and pruning accessory database backups (from the next release also panel backups, and the storage can be Aliyun OSS, private storage, or a local directory on the panel host, which makes no requests; see <a href="#backups">Backups</a>), with the access keys an admin enters in the backup settings.</li>
 </ul>
 <p>All of these requests <strong>refuse cloud metadata and link-local addresses</strong>: <code>169.254.0.0/16</code> (AWS, GCP, Azure and Tencent Cloud metadata), <code>100.100.100.200</code> (Aliyun metadata), <code>0.0.0.0/8</code>, <code>fe80::/10</code> and <code>fd00:ec2::254</code>, in any spelling — decimal, hex, IPv4-mapped, NAT64. A host name is checked against the address actually connected to. Private and loopback addresses still work: self-hosted GitLab, MinIO on the LAN and internal webhooks are unaffected. Behind an HTTP proxy the proxy resolves host names, so the panel can only refuse addresses written as IPs.</p>
 <p>Host metrics are stored <strong>per application</strong>: a host shared by several apps is sampled once by each, so no app reads numbers that another app's SSH configuration produced.</p>
@@ -124,9 +135,10 @@
 <ul>
 <li><strong>It is single-machine by design.</strong> State lives in SQLite and Solid Queue runs inside Puma. Adding a second <code>web</code> host does not give you a sturdier panel; it gives you two panels each holding half the truth and unaware of the other.</li>
 <li><strong>Solid Queue must be running.</strong> Status polling, actions and deploys, metrics collection (every minute), alert evaluation (every 30 seconds), notifications and the daily pruning are all Solid Queue jobs. The shipped <code>deploy.yml</code> sets <code>SOLID_QUEUE_IN_PUMA: true</code>, which starts the supervisor inside the Puma process; if you remove it, run <code>bin/jobs</code> some other way, or the panel shows stale data and never alerts.</li>
-<li><strong>The storage volume holds encrypted SSH private keys</strong> — and registry passwords, Git tokens and webhook URLs. Backing it up is backing up the access credentials to every server the panel manages. Treat the backup with the care you would treat those keys — and note that losing the three <code>AR_ENCRYPTION_*</code> values makes that volume permanently undecryptable, which means re-entering every secret.</li>
+<li><strong>The storage volume holds encrypted SSH private keys</strong> — and registry passwords, Git tokens and webhook URLs. Backing it up is backing up the access credentials to every server the panel manages. Treat the backup with the care you would treat those keys — and note that losing the three <code>AR_ENCRYPTION_*</code> values makes that volume permanently undecryptable, which means re-entering every secret. From the next release, panel backups (<strong>Settings → Backup storage</strong>) copy the database every day, but those three values are not in the backup; keep them somewhere else (see <a href="#panel-backup">Panel backup</a>).</li>
 </ul>
 <p><code>.kamal/hooks/pre-deploy</code> and <code>post-deploy</code> in this repo are the deploy-reporting snippets from <a href="#deploy-reporting">Deploy reporting</a>, in reusable form: they read <code>PANEL_URL</code> and <code>PANEL_TOKEN</code> from the environment and exit quietly when those are unset, so a repo that hasn't been wired to a panel doesn't fire requests at nothing on every deploy.</p>
+<p>From the next release the image sets Thruster's response write timeout, <code>HTTP_WRITE_TIMEOUT</code>, to 3600 seconds (an hour) instead of the default 30, so a large backup downloaded from a local directory through the panel isn't cut off halfway. It applies to every request.</p>
 <h3 id="first-admin">The first admin account</h3>
 <p>There is no default password, ever — a panel that ships with a known credential is worse than one with no auth, because it looks protected. While no user exists, the panel logs a <strong>one-time setup link</strong> on boot; open it and create the first <code>admin</code> in the browser:</p>
 <div class="sourceCode"><pre class="sourceCode sh"><code class="sourceCode bash"><span class="ex">bin/kamal</span> app logs <span class="kw">|</span> <span class="fu">grep</span> <span class="st">'\[setup\]'</span></code></pre></div>
@@ -135,7 +147,7 @@
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">KAMAL_PANEL_ADMIN_PASSWORD</span><span class="op">=&lt;</span>a <span class="ex">strong,</span> unique password<span class="op">&gt;</span> <span class="dt">\</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>bin/rails db:seed</span></code></pre></div>
 <p><code>db/seeds.rb</code> is idempotent (<code>find_or_create_by!</code> on the email), so re-running <code>db:seed</code> on redeploy is safe and won't reset the password of an already-existing account. If <code>KAMAL_PANEL_ADMIN_EMAIL</code> is unset, seeding does nothing — no account, <code>admin</code> or otherwise, is ever created implicitly.</p>
-<p>Once the first admin exists, further people are managed in the panel itself, under <strong>People</strong> (<code>/users</code>, admin-only): create accounts, set roles, assign per-application membership, and deactivate. There is deliberately <strong>no delete</strong> — audit rows reference <code>users.id</code> and the audit log is undeletable, so a departing user is <em>deactivated</em>, which also destroys their live sessions immediately. There is no self-serve sign-up flow, also deliberately. Each person picks their interface language (English or 简体中文) from the account menu.</p>
+<p>Once the first admin exists, further people are managed in the panel itself, under <strong>People</strong> (<code>/users</code>, admin-only): create accounts, set roles, assign per-application membership, and deactivate. There is deliberately <strong>no delete</strong> — audit rows reference <code>users.id</code> and the audit log is undeletable, so a departing user is <em>deactivated</em>, which also destroys their live sessions immediately. There is no self-serve sign-up flow, also deliberately. Each person picks their interface language (English or 简体中文) from the account menu. From the next release the English interface no longer shows hard-coded Chinese messages, and text that background jobs store (config parse errors from polling, why an action was blocked, why a hook report was refused) is written in the panel's default language (简体中文), like alert notifications, not in the language of whoever started it.</p>
 <h3 id="self-manage">Don't manage the panel with itself</h3>
 <p>Adding the panel to its own application list is a foot-gun, and the panel does not stop you — so this is the warning instead.</p>
 <p>Restarting, stopping or deploying the panel <em>from</em> the panel kills the process midway through its own command. What you are left with: an audit entry frozen at <code>pending</code>, the live output pane cut off mid-line, and possibly Kamal's deploy lock still held on the primary host, which someone then has to force-unlock by hand. The <code>pending</code> row is not corruption — it is exactly what the audit design promises ("someone initiated this operation"), and here it is the only trace of what happened.</p>
@@ -144,8 +156,8 @@
 <section><h2 id="roles">Roles</h2>
 <p>Every signed-in user can see every application, the overview, deploy history, metrics, alerts and alert rules. What differs is what they may <em>do</em>.</p>
 <ul>
-<li><strong>admin</strong> — everything: add, edit and deactivate applications, and change their configuration (deploy.yml, destination overlay, secrets, hooks, repository, public status); manage SSH and registry credentials, Git connections, notification channels, alert rules, deploy freezes and people; assign credentials and members to an application, and turn on second-person approval and "Apply the repository's config on deploy"; turn on MCP; reset host keys; deploy, view logs and run every action on any application.</li>
-<li><strong>developer</strong> — can deploy, view logs and run every action (restart, stop, start, maintenance/live, rollback, accessory and proxy restarts, prune, force unlock), regenerate the reporting token, resume deploys paused after a rollback, and approve someone else's deploy request, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On the edit page they can change only the name, branch and version format; deploy.yml, the destination overlay, secrets, hooks, repository and public status are admin-only. On an application they don't belong to, a developer gets a read-only view — without logs.</li>
+<li><strong>admin</strong> — everything: add, edit and deactivate applications, and change their configuration (deploy.yml, destination overlay, secrets, hooks, repository, public status); manage SSH and registry credentials, Git connections, notification channels, alert rules, deploy freezes and people; assign credentials and members to an application, and turn on second-person approval and "Apply the repository's config on deploy"; turn on MCP; reset host keys; deploy, view logs and run every action on any application. From the next release also: run "Rebuild and upgrade proxy" and "Set up hosts (install Docker)", restore config versions, configure the panel backup, and turn off someone else's two-step verification.</li>
+<li><strong>developer</strong> — can deploy, view logs and run actions (restart, stop, start, maintenance/live, rollback, accessory and proxy restarts, prune, force unlock, and from the next release <a href="#aliases">one-off commands</a>), regenerate the reporting token, resume deploys paused after a rollback, and approve someone else's deploy request, but <strong>only on the applications they are a member of</strong>. Membership is assigned per application by an admin. On the edit page they can change only the name, branch and version format; deploy.yml, the destination overlay, secrets, hooks, repository and public status are admin-only; from the next release they can see the <a href="#config-history">config history</a> but not restore from it. "Rebuild and upgrade proxy" and "Set up hosts (install Docker)", new in the next release, change the hosts themselves and are admin-only. On an application they don't belong to, a developer gets a read-only view — without logs.</li>
 <li><strong>ops</strong> — read-only everywhere, plus <strong>logs</strong> on any application (the logs page, the logs tab and the non-mutating logs action). No deploys and no actions that change anything.</li>
 </ul>
 <div class="table-wrap"><table>
@@ -156,7 +168,9 @@
 <tr><td>See status, history, metrics, alerts</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
 <tr><td>View logs</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
 <tr><td>Deploy, roll back, run actions</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
-<tr><td>Change deploy.yml, destination overlay, secrets, hooks, repository, public status</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td>See config history (next release)</td><td>yes</td><td>yes</td><td>no</td><td>no</td></tr>
+<tr><td>Change deploy.yml, destination overlay, secrets, hooks, repository, public status; restore config versions</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
+<tr><td>Rebuild and upgrade proxy, set up hosts (next release)</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
 <tr><td>Add apps, manage credentials, Git connections, channels, alert rules, deploy freezes, people</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr>
 </tbody>
 </table></div>
@@ -165,6 +179,27 @@
 <p><strong>Adding an application, or changing its configuration, is equivalent to running code on the panel's own host.</strong> <code>deploy.yml</code> gets ERB-evaluated, and secrets and hooks get run (see <a href="#security">Security posture</a>), which is why they are admin-only.</p>
 </blockquote>
 <p>Destructive actions need more than the role: the affected hosts and roles are shown before you commit, and the most disruptive ones additionally require typing the application's name by hand (see <a href="#writes">below</a>). Every action and deploy is written to the audit log <strong>before</strong> it runs (<code>pending</code>), and the log cannot be deleted from the UI or through Active Record.</p>
+</section>
+<section><h2 id="app-config">App configuration</h2>
+<p><em>Both parts of this section are available from the next release, see <a href="#next-release">On main, in the next release</a>.</em></p>
+<p>An app's deploy.yml, destination overlay, <code>.kamal/secrets</code> and hooks are changed on its edit page, by admins only (see <a href="#roles">Roles</a>).</p>
+<h3 id="secrets">Editing .kamal/secrets one variable at a time</h3>
+<p>The edit page lists the saved <code>.kamal/secrets</code> by variable: names only, since values are never shown after saving. Each row has a "New value" field and a "Remove" box; type a new value to replace one, leave it blank to keep it. "Add variable" adds a row for a name and a value. Changes take effect on the next deploy; running containers still use the old values.</p>
+<ul>
+<li>Only the lines involved change: comments, command lines such as <code>$(kamal secrets fetch …)</code> and the existing order are kept as they are; when a name is set more than once, only the last line changes.</li>
+<li>Variables that deploy.yml references (<code>env.secret</code>, <code>builder.secrets</code>, registry values written as <code>[NAME]</code>) but that aren't defined here are listed, since without them the next deploy fails with "Secret not found"; the registry password isn't flagged when the app has a registry credential bound.</li>
+<li>The old whole-file text box moved into a collapsed "Replace the whole file" section, for pasting a whole file or writing lines like <code>$(kamal secrets fetch …)</code>; anything typed there replaces the whole file and the per-variable edits are ignored. A value that contains <code>$</code> together with a single quote or a line break, or that ends with a backslash, can't be written per variable; you are told to use the whole-file replace instead.</li>
+<li>The audit log records variable names and whether each was added, changed or removed — never values.</li>
+</ul>
+<h3 id="config-history">Config history</h3>
+<p>"Config history" on an app's History tab records every change made in the panel to deploy.yml, the destination, the destination file, hooks and <code>.kamal/secrets</code>: version number, time, who changed it, the source (Edit, Applied from the repository before a deploy, Restored from #n) and which parts changed. "View" shows a line-by-line diff against the previous version.</p>
+<ul>
+<li>Whoever can open the edit page can see it: admins and the app's developer members; ops and non-members can't.</li>
+<li>Only admins can "Restore this version": it puts back that version's deploy.yml, destination and its file, and hooks, records a new version and a "Restore config version" audit entry, and takes effect from the next deploy; deploy.yml must still parse.</li>
+<li><code>.kamal/secrets</code> values are never kept: only names and a digest of each value, so it shows which variable was added, changed or removed but can't restore it. Hooks are write-only, so only script names are listed.</li>
+<li>The latest 100 versions of each app are kept. On an existing app, the first change after upgrading first records the state before it as the "Earliest recorded version", so even that first change has a diff.</li>
+<li>For an app with "Apply the repository's config on deploy" on, this records the copy stored in the panel — see the Git history for changes made in the repository — and the next deploy replaces whatever you restore with the repository's copy.</li>
+</ul>
 </section>
 <section><h2 id="writes">How the panel performs write operations</h2>
 <p>The panel <strong>never assembles remote commands itself.</strong> Every action runs the real <code>kamal</code> CLI in a restricted subprocess, so behaviour matches what you'd get typing the command yourself — including your own hooks, the <code>kamal-proxy</code> route switch, and the health checks. Re-implementing that on top of <code>Kamal::Commands::App</code> would mean maintaining a second implementation that has to agree with Kamal forever.</p>
@@ -184,11 +219,14 @@
 <tr><td>Accessory restart</td><td><code>kamal accessory restart &lt;name&gt;</code> — stop and start the same container</td><td>dialog</td></tr>
 <tr><td>Accessory reboot</td><td><code>kamal accessory reboot &lt;name&gt;</code> — remove and boot a new container</td><td>typed name</td></tr>
 <tr><td>Proxy restart</td><td><code>kamal proxy restart</code> — kamal-proxy is shared by every app on the host</td><td>typed name</td></tr>
+<tr><td>Rebuild and upgrade proxy</td><td><code>kamal proxy reboot --rolling --confirmed</code> — removes kamal-proxy and rebuilds it with the version and settings the current Kamal wants, one host at a time; requests to every app on a host are interrupted while it rebuilds. For when a deploy says kamal-proxy "is too old" after a Kamal upgrade, or after changing the proxy run settings in deploy.yml. Admins only, from the next release</td><td>typed name</td></tr>
 <tr><td>Prune</td><td><code>kamal prune all</code> — old stopped containers and unused images; pruned versions can no longer be rolled back to</td><td>dialog</td></tr>
+<tr><td>Set up hosts (install Docker)</td><td><code>kamal server bootstrap</code> — on the app and accessory hosts that have no Docker yet, downloads and runs the get.docker.com install script as root (or through sudo) and adds the SSH user to the docker group; hosts that have Docker are skipped. Admins only, from the next release</td><td>dialog</td></tr>
 <tr><td>Force unlock</td><td><code>kamal lock release</code></td><td>typed name</td></tr>
+<tr><td>One-off command</td><td><code>kamal &lt;alias&gt; --version &lt;running&gt;</code> — runs an <code>app exec</code> / <code>accessory exec</code> defined under <code>aliases</code> in deploy.yml, see <a href="#aliases">One-off commands</a>. From the next release</td><td>dialog</td></tr>
 </tbody>
 </table></div>
-<p>Targets — a host for restart, an accessory for the accessory actions — must be ones the app's own <code>deploy.yml</code> declares, and versions must match Docker's tag grammar; both are checked on the server before anything is audited or run. There is no free-text command input anywhere, and adding one would undo every other security decision here.</p>
+<p>Targets — a host for restart, an accessory for the accessory actions, an alias for a one-off command — must be ones the app's own <code>deploy.yml</code> declares, and versions must match Docker's tag grammar; both are checked on the server before anything is audited or run. There is no free-text command input anywhere, and adding one would undo every other security decision here.</p>
 <p>Some consequences worth knowing:</p>
 <ul>
 <li>The private key is injected through a <strong>fresh <code>ssh-agent</code> per invocation</strong> (<code>ssh-add -</code> reading from stdin); it is never written to disk, not even to a 0600 temp file. The app's registry credential is passed to Kamal the same way, as the environment variable its <code>deploy.yml</code> names.</li>
@@ -197,6 +235,14 @@
 </ul>
 <p>Because the panel doesn't trust a command's exit status as the final word, finishing an action triggers a short burst of polling: the answer to "did it work?" comes from fresh <code>docker ps</code> observations, not from the CLI's return code.</p>
 <p>Rollback only offers versions it can prove are rollback-able: <code>kamal rollback</code> refuses unless that version's container still exists on every host, and the panel already holds a full <code>docker ps --all</code> per host — so unavailable versions are listed greyed out, naming the host where the container was already pruned, instead of failing after you click.</p>
+<h3 id="aliases">One-off commands</h3>
+<p><em>Available from the next release, see <a href="#next-release">On main, in the next release</a>.</em></p>
+<p>"One-off commands" on the actions page lists the commands defined under <code>aliases:</code> in deploy.yml, such as <code>migrate: app exec --reuse "bin/rails db:migrate"</code>. "Run" executes one in the version that is live now, with no terminal needed and the output shown live; like every action it checks the deploy lock first and is audited. Before, running one meant setting up Kamal and the secrets locally, with no audit trail.</p>
+<ul>
+<li>The commands come only from deploy.yml, which only admins can change; the app's developer members can only run what an admin wrote, and the panel still takes no command of your own. Whatever an admin puts in an alias, members can run; the confirmation shows the full command, the hosts and the version.</li>
+<li>Only <code>app exec</code> and <code>accessory exec</code> that need no terminal are allowed. Aliases the panel won't run are still listed, greyed out with the reason: the name matches a built-in Kamal command (or is a prefix of one); it uses <code>-i</code> (needs a terminal), <code>-c</code> / <code>-d</code> (switches to another config) or <code>--</code>; it isn't an exec (deploys, restarts and the like have their own buttons); or it points at an accessory the config doesn't declare.</li>
+<li>The panel picks the version: the one running now. While it doesn't know which version is running, or the app's status is stale, the command can't run. With <code>-p</code> it runs on the primary host only, and <code>accessory exec</code> only on that accessory's hosts.</li>
+</ul>
 <h3 id="panel-deploy">Deploying from the panel</h3>
 <p>The panel deploys versions your CI has <strong>already built and pushed</strong>. <code>--skip-push</code> makes Kamal pull the image on the hosts instead of building it: the panel has no source checkout and never builds.</p>
 <ol>
@@ -309,8 +355,42 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <p>Once a day the panel prunes what it collects: status snapshots (keeping the latest, and the latest reachable one, per host), kamal-proxy routes, container and host metrics, and resolved alerts are kept for <strong>7 days</strong> by default — as far back as any chart or history view looks. Set <code>retention.days</code> (1–90) in the <a href="#collection">collection settings</a> to keep more or less. Pending and firing alerts are live state and are never pruned.</p>
 <p>Not pruned, on purpose: the <strong>audit log</strong> (undeletable by design) and the <strong>deploy history</strong>, a small, permanent record of what was released when that rollbacks and post-mortems rely on. Logs aren't stored at all; they are read from <code>docker logs</code> on demand.</p>
 </section>
+<section><h2 id="backups">Backups</h2>
+<p>Accessory database backups (since v0.1.0, see <a href="#v0-1-0">v0.1.0</a>) and panel backups (from the next release) go to the storage an admin adds under <strong>Settings → Backup storage</strong>.</p>
+<h3 id="backup-storage">Backup storage</h3>
+<p>v0.3.0 supports S3-compatible storage only. From the next release, adding a storage starts with its type, and the form shows only that type's fields:</p>
+<ul>
+<li><strong>Local (a directory on the panel host)</strong> — an absolute path inside the panel container, <code>/rails/storage/backups</code> by default (in the panel's volume); for another disk or a NAS, mount it into the container first and enter that path. Downloads are sent by the panel itself. Local backups sit on the same host as the panel and are lost with it, so add an off-site storage too.</li>
+<li><strong>Aliyun OSS</strong> — pick the region and the endpoint is filled in; tick "Use the internal endpoint" when the panel runs on an Aliyun ECS instance in the same region.</li>
+<li><strong>Other S3-compatible storage</strong> — AWS S3, Tencent COS, Huawei OBS, Cloudflare R2 and the like: endpoint, bucket, region and access keys.</li>
+<li><strong>Private storage</strong> — MinIO, Ceph and other self-hosted S3-compatible services; internal addresses and http are fine.</li>
+</ul>
+<p>Once backups are stored in a storage its type can't change; add a new one instead. A storage still used by a backup plan or the panel backup can't be deleted.</p>
+<h3 id="panel-backup">Panel backup</h3>
+<p><em>Available from the next release, see <a href="#next-release">On main, in the next release</a>.</em></p>
+<p>The panel's own database holds users, app settings, <code>.kamal/secrets</code>, hooks, SSH keys, the audit log and alert rules, often the only copy of them. Pick a storage under "Panel backup" on the <strong>Settings → Backup storage</strong> page to turn it on (the default is "Don't back up"), and choose how many copies to keep, 1–90, 7 by default:</p>
+<ul>
+<li>Every day at 2:47 the panel takes a consistent snapshot of its database, gzips it to <code>prefix/kamal-panel/</code>, and deletes copies beyond the number to keep.</li>
+<li>"Back up now" runs one right away. Downloads from object storage are 5-minute links; from a local directory the panel sends the file. Admins only; turning it on or off, backing up now and downloading are audited.</li>
+<li>When it is on and the last backup failed, the overview's "needs attention" list tells admins.</li>
+</ul>
+<p><strong>The encryption keys are not in the backup.</strong> SSH keys, passwords and other secrets in the copy are encrypted with the panel's encryption keys (<code>AR_ENCRYPTION_*</code>); restore with the original keys, or that data can't be read. If the keys were generated on first start (they live in the volume at <code>storage/panel_secrets.yml</code>), losing the volume loses them too: keep a copy of that file somewhere else, or move its values into environment variables (see <a href="#quick-start">Quick start</a>).</p>
+<p>The steps to restore are on the same page under "How to restore from a backup": stop the panel container (keep the volume); download a copy and replace the database in the volume's storage directory, removing the old WAL files; start the panel with the original keys, sign in, and check the apps and credentials.</p>
+</section>
 <section><h2 id="new">What's new</h2>
 <p>Each is covered briefly here; the panel's own screens explain the settings.</p>
+<h3 id="next-release">On main, in the next release</h3>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is v0.3.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
+<ul>
+<li><strong>Two-step verification (TOTP).</strong> Each person turns it on from the account menu → "Two-step verification", with their current password; the 10 recovery codes are shown once; admins can only turn it off for someone else, never on. See <a href="#two-factor">Two-step verification</a>.</li>
+<li><strong>Scheduled backups of the panel's own database.</strong> Pick a storage under Settings → Backup storage to turn it on; it runs every day at 2:47 and keeps 7 copies by default. The encryption keys are not in the backup, so keep them elsewhere; the page lists the restore steps. Backup storage can now also be a local directory, Aliyun OSS or private storage such as MinIO. See <a href="#backups">Backups</a>.</li>
+<li><strong>One-off commands.</strong> The actions page runs the commands defined under aliases in deploy.yml — only app exec / accessory exec that need no terminal — and audits them; admins write them, app members can run them. See <a href="#aliases">One-off commands</a>.</li>
+<li><strong>Rebuild and upgrade proxy, set up hosts.</strong> The actions page gains "Rebuild and upgrade proxy" (<code>kamal proxy reboot --rolling</code>, for when a deploy says kamal-proxy "is too old" after a Kamal upgrade) and "Set up hosts (install Docker)" (<code>kamal server bootstrap</code>), admins only; deploy failure explanations point to them. See <a href="#writes">How the panel performs write operations</a>.</li>
+<li><strong>.kamal/secrets by variable.</strong> Add, change and remove variables one at a time, with values never shown and comments and <code>$(kamal secrets fetch …)</code> lines kept; variables deploy.yml references but that aren't defined are flagged; the old whole-file editing moved into "Replace the whole file". See <a href="#secrets">Editing .kamal/secrets one variable at a time</a>.</li>
+<li><strong>Config history.</strong> Each change made in the panel to deploy.yml, the destination, hooks or secrets records a version with a line-by-line diff; admins can restore deploy.yml, the destination and hooks; secrets keep only names and value digests. See <a href="#config-history">Config history</a>.</li>
+<li><strong>Interface language.</strong> The English interface no longer shows hard-coded Chinese messages; text stored by background jobs is written in the panel's default language (简体中文).</li>
+<li><strong>Image.</strong> Thruster's response write timeout, <code>HTTP_WRITE_TIMEOUT</code>, is now 3600 seconds (default 30), so large backups downloaded from a local directory through the panel aren't cut off; it applies to every request.</li>
+</ul>
 <h3 id="v0-3-0">v0.3.0</h3>
 <ul>
 <li><strong>Deploy automatically after CI passes.</strong> Per app, off by default, admin-only; follows the default branch only, and freezes, the pause after a rollback and second-person approval still apply. See <a href="#safe-release">Safe releases</a>.</li>
@@ -358,7 +438,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 </tr>
 <tr>
 <td><code>kamal app exec</code> / arbitrary remote shell</td>
-<td>This is the one feature that would turn the panel into a web-based remote shell and invalidate every other security decision in this project. It is a deliberate omission, not a TODO.</td>
+<td>This is the one feature that would turn the panel into a web-based remote shell and invalidate every other security decision in this project. It is a deliberate omission, not a TODO. From the next release the actions page can run the <code>app exec</code> / <code>accessory exec</code> commands an admin wrote under <code>aliases</code> in deploy.yml, ones that need no terminal; members can run them but not change them. There is still no free-text command input and no interactive shell (see <a href="#aliases">One-off commands</a>).</td>
 </tr>
 <tr>
 <td>Storing logs or long-term metrics</td>
@@ -374,7 +454,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 </tr>
 <tr>
 <td>SSO</td>
-<td>Accounts live in the panel's own database. There are three roles (admin, developer, ops) plus per-application membership for developers — no external identity provider.</td>
+<td>Accounts live in the panel's own database. There are three roles (admin, developer, ops) plus per-application membership for developers — no external identity provider. From the next release each person can turn on <a href="#two-factor">two-step verification</a>.</td>
 </tr>
 <tr>
 <td>Fleets over ~50 hosts</td>
