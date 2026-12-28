@@ -358,7 +358,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <section><h2 id="backups">Backups</h2>
 <p>Accessory database backups (since v0.1.0, see <a href="#v0-1-0">v0.1.0</a>) and panel backups (from the next release) go to the storage an admin adds under <strong>Settings → Backup storage</strong>.</p>
 <h3 id="backup-storage">Backup storage</h3>
-<p>v0.3.0 supports S3-compatible storage only. From the next release, adding a storage starts with its type, and the form shows only that type's fields:</p>
+<p>v0.3.1 and earlier support S3-compatible storage only. From the next release, adding a storage starts with its type, and the form shows only that type's fields:</p>
 <ul>
 <li><strong>Local (a directory on the panel host)</strong> — an absolute path inside the panel container, <code>/rails/storage/backups</code> by default (in the panel's volume); for another disk or a NAS, mount it into the container first and enter that path. Downloads are sent by the panel itself. Local backups sit on the same host as the panel and are lost with it, so add an off-site storage too.</li>
 <li><strong>Aliyun OSS</strong> — pick the region and the endpoint is filled in; tick "Use the internal endpoint" when the panel runs on an Aliyun ECS instance in the same region.</li>
@@ -380,7 +380,7 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <section><h2 id="new">What's new</h2>
 <p>Each is covered briefly here; the panel's own screens explain the settings.</p>
 <h3 id="next-release">On main, in the next release</h3>
-<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is v0.3.0 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> is v0.3.1 and doesn't include these yet: to use them, build the image from main, or wait for the next release.</p>
 <ul>
 <li><strong>Two-step verification (TOTP).</strong> Each person turns it on from the account menu → "Two-step verification", with their current password; the 10 recovery codes are shown once; admins can only turn it off for someone else, never on. See <a href="#two-factor">Two-step verification</a>.</li>
 <li><strong>Scheduled backups of the panel's own database.</strong> Pick a storage under Settings → Backup storage to turn it on; it runs every day at 2:47 and keeps 7 copies by default. The encryption keys are not in the backup, so keep them elsewhere; the page lists the restore steps. Backup storage can now also be a local directory, Aliyun OSS or private storage such as MinIO. See <a href="#backups">Backups</a>.</li>
@@ -390,6 +390,13 @@ Cursor: put it in <code>.cursor/mcp.json</code>, and keep that file out of Git:
 <li><strong>Config history.</strong> Each change made in the panel to deploy.yml, the destination, hooks or secrets records a version with a line-by-line diff; admins can restore deploy.yml, the destination and hooks; secrets keep only names and value digests. See <a href="#config-history">Config history</a>.</li>
 <li><strong>Interface language.</strong> The English interface no longer shows hard-coded Chinese messages; text stored by background jobs is written in the panel's default language (简体中文).</li>
 <li><strong>Image.</strong> Thruster's response write timeout, <code>HTTP_WRITE_TIMEOUT</code>, is now 3600 seconds (default 30), so large backups downloaded from a local directory through the panel aren't cut off; it applies to every request.</li>
+</ul>
+<h3 id="v0-3-1">v0.3.1</h3>
+<p>Fixes only, no migrations. <strong>If you run v0.3.0 or earlier from the official image, upgrade:</strong> those images ship without <code>ssh-agent</code> and <code>git</code>, so deploy, restart, rollback, stop and every other action run from the panel fails with <code>No such file or directory - ssh-agent</code>. Status collection, logs and database backups are not affected.</p>
+<ul>
+<li><strong>Actions work in the official image.</strong> It now includes openssh-client and git, which makes it about 30 MB larger.</li>
+<li><strong>Rollback.</strong> It no longer fails with <code>Can't use commit hash as version, no git repository found</code>, and rolling back to a version whose container is gone from the host is recorded as failed instead of successful.</li>
+<li><strong>After an upgrade.</strong> The panel no longer reuses, for a short while, config parsed by the previous version.</li>
 </ul>
 <h3 id="v0-3-0">v0.3.0</h3>
 <ul>
