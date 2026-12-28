@@ -358,7 +358,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <section><h2 id="backups">备份</h2>
 <p>accessory 数据库备份（v0.1.0 起，见<a href="#v0-1-0">v0.1.0</a>）和面板自身备份（下个版本起）都存到 admin 在<strong>设置 → 备份存储</strong>里添加的存储。</p>
 <h3 id="backup-storage">备份存储</h3>
-<p>v0.3.0 只支持 S3 兼容存储。下个版本起，添加存储时先选存储类型，表单只显示这种类型要填的字段：</p>
+<p>v0.3.1 及更早版本只支持 S3 兼容存储。下个版本起，添加存储时先选存储类型，表单只显示这种类型要填的字段：</p>
 <ul>
 <li><strong>本地（面板主机上的目录）</strong>——面板容器里的绝对路径，默认 <code>/rails/storage/backups</code>（在面板的数据卷里）；想放到另一块盘或 NAS，先把它挂载进容器再填路径。下载时由面板直接发文件。本地备份和面板在同一台主机上，主机损坏会一起丢，最好再配一个异地存储。</li>
 <li><strong>阿里云 OSS</strong>——选地域，访问地址自动生成；面板跑在同地域的阿里云 ECS 上时可以勾「使用内网地址」。</li>
@@ -380,7 +380,7 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <section><h2 id="new">各版本新增</h2>
 <p>这里只做简要说明，具体设置以面板界面上的说明为准。</p>
 <h3 id="next-release">已在 main、下个版本发布</h3>
-<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前是 v0.3.0，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
+<p><code>ghcr.io/wenlingang/kamal-panel:latest</code> 目前是 v0.3.1，以下功能还不在里面：要用它们，需要从 main 构建镜像，或者等下个版本。</p>
 <ul>
 <li><strong>两步验证（TOTP）。</strong>每个人在账户菜单 →「两步验证」里自己开启，需要当前密码；10 个恢复码只显示一次；管理员只能替别人关闭，不能开启。见<a href="#two-factor">两步验证</a>。</li>
 <li><strong>面板自身数据库定时备份。</strong>在设置 → 备份存储里选一个存储即开启，每天 2:47 执行，默认保留 7 份；加密密钥不在备份里，需要另外保存；恢复步骤见页面。备份存储新增本地目录、阿里云 OSS 和私有存储（MinIO 等）几种类型。见<a href="#backups">备份</a>。</li>
@@ -390,6 +390,13 @@ Cursor：写进 <code>.cursor/mcp.json</code>，这个文件不要提交到 Git�
 <li><strong>配置历史。</strong>在面板里改 deploy.yml、destination、hooks 或 secrets 都记一个版本，可以看逐行差异，admin 可以恢复 deploy.yml、destination 和 hooks；secrets 只记变量名和值的摘要。见<a href="#config-history">配置历史</a>。</li>
 <li><strong>界面语言。</strong>英文界面不再显示写死的中文提示；后台任务存下的文字统一用面板默认语言（简体中文）。</li>
 <li><strong>镜像。</strong>Thruster 的响应写超时 <code>HTTP_WRITE_TIMEOUT</code> 改成 3600 秒（默认 30 秒），通过面板下载本地目录里的大备份不会被截断；对所有请求生效。</li>
+</ul>
+<h3 id="v0-3-1">v0.3.1</h3>
+<p>只含修复，没有迁移。<strong>用官方镜像跑 v0.3.0 或更早版本的，请升级：</strong>那些镜像里没有 <code>ssh-agent</code> 和 <code>git</code>，在面板里执行部署、重启、回滚、停止等操作都会失败，报 <code>No such file or directory - ssh-agent</code>。状态采集、日志和数据库备份不受影响。</p>
+<ul>
+<li><strong>官方镜像里能执行操作了。</strong>镜像补上 openssh-client 和 git，大约增加 30 MB。</li>
+<li><strong>回滚。</strong>不再报 <code>Can't use commit hash as version, no git repository found</code>；要回滚的版本在主机上已没有容器时记为失败，不再误记为成功。</li>
+<li><strong>升级之后。</strong>不再短时间内沿用旧版本的配置解析结果。</li>
 </ul>
 <h3 id="v0-3-0">v0.3.0</h3>
 <ul>
